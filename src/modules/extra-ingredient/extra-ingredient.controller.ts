@@ -51,7 +51,7 @@ export class ExtraIngredientController {
   @UseGuards(AuthGuard)
   @Roles([Role.ADMIN])
   @ApiSecurity('Token')
-  @ApiResponse({ status: HttpStatus.OK, standardSchema: createExtraIngredientResponseSchema })
+  @ApiResponse({ status: HttpStatus.CREATED, standardSchema: createExtraIngredientResponseSchema })
   @ApiResponse({
     status: HttpStatus.UNAUTHORIZED,
     example: { statusCode: HttpStatus.UNAUTHORIZED, message: 'Not authorized' },
@@ -67,7 +67,7 @@ export class ExtraIngredientController {
 
   @Put('update/:id')
   @ApiSecurity('Token')
-  @ApiResponse({ status: HttpStatus.CREATED, standardSchema: createExtraIngredientResponseSchema })
+  @ApiResponse({ status: HttpStatus.OK, standardSchema: createExtraIngredientResponseSchema })
   @ApiIngredientErrors()
   @ApiOperation({ summary: 'Update extra ingredient' })
   @UseGuards(AuthGuard)
@@ -81,7 +81,7 @@ export class ExtraIngredientController {
 
   @Delete('delete/:id')
   @ApiSecurity('Token')
-  @ApiResponse({ status: HttpStatus.NO_CONTENT })
+  @ApiResponse({ status: HttpStatus.OK })
   @ApiIngredientErrors()
   @ApiOperation({ summary: 'Delete extra ingredient' })
   @UseGuards(AuthGuard)
