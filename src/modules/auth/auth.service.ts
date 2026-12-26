@@ -9,6 +9,7 @@ import {
 } from '@core/config/jwt.config';
 import { AdminEntity } from '@modules/admin/admin.entity';
 import { AdminService } from '@modules/admin/admin.service';
+import { RESET_CODE_MAX_ATTEMPTS, RESET_CODE_TTL_MS } from '@modules/auth/auth.constants';
 import { ChangePasswordDto } from '@modules/auth/dto/change-password.dto';
 import { LoginDto } from '@modules/auth/dto/login.dto';
 import { RegisterDto } from '@modules/auth/dto/register.dto';
@@ -17,6 +18,7 @@ import { VerifyResetPasswordDto } from '@modules/auth/dto/verify-reset-password.
 import { AccountWhere } from '@modules/auth/types/account-where.type';
 import { Account } from '@modules/auth/types/account.type';
 import { AuthResponse } from '@modules/auth/types/auth-response.interface';
+import { ResetCode } from '@modules/auth/types/reset-code.interface';
 import { ResetPasswordCodeResponse } from '@modules/auth/types/reset-password-code-response.interface';
 import { MailService } from '@modules/mail/mail.service';
 import { TokenPayload } from '@modules/token/types/token-payload.interface';
@@ -30,7 +32,8 @@ import { Repository } from 'typeorm';
 
 @Injectable()
 export class AuthService {
-  otpCode: string | null = null;
+  private readonly resetCodes = new Map<string, ResetCode>();
+
   constructor(
     @InjectRepository(UserEntity) private readonly userRepository: Repository<UserEntity>,
     @InjectRepository(AdminEntity) private readonly adminRepository: Repository<AdminEntity>,
@@ -89,19 +92,24 @@ export class AuthService {
   async sendResetPasswordCode({ email }: ResetPasswordDto): Promise<ResetPasswordCodeResponse> {
     await this.findByEmailOrFail(email);
 
-    this.otpCode = generateOTP();
-    await this.mailService.sendResetCode(email, this.otpCode);
+    const activeCode = this.findActiveResetCode(email);
+    const attempts = activeCode?.attempts ?? 0;
+
+    if (attempts >= RESET_CODE_MAX_ATTEMPTS) {
+      throw new HttpException('Too many attempts, try again later', HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    const code = generateOTP();
+    this.resetCodes.set(email, { code, attempts, expiresAt: Date.now() + RESET_CODE_TTL_MS });
+    await this.mailService.sendResetCode(email, code);
 
     return { message: `Reset password code sent to ${maskEmail(email)}`, statusCode: HttpStatus.OK };
   }
 
   async verifyResetPasswordCode({ code, password, email }: VerifyResetPasswordDto): Promise<Account> {
-    if (code !== this.otpCode) {
-      throw new HttpException('Invalid otp code', HttpStatus.UNPROCESSABLE_ENTITY);
-    }
+    this.consumeResetCode(email, code);
 
     const account = await this.findByEmailOrFail(email);
-    this.otpCode = null;
 
     return this.setPassword(account, password);
   }
@@ -146,6 +154,26 @@ export class AuthService {
     }
 
     return { token: sign(payload, secret, { expiresIn }), expiresIn };
+  }
+
+  private findActiveResetCode(email: string): ResetCode | undefined {
+    const resetCode = this.resetCodes.get(email);
+    const isActive = resetCode && resetCode.expiresAt > Date.now();
+
+    return isActive ? resetCode : undefined;
+  }
+
+  private consumeResetCode(email: string, code: string): void {
+    const resetCode = this.findActiveResetCode(email);
+    if (resetCode?.code !== code || resetCode.attempts >= RESET_CODE_MAX_ATTEMPTS) {
+      if (resetCode) {
+        resetCode.attempts += 1;
+      }
+
+      throw new HttpException('Invalid otp code', HttpStatus.UNPROCESSABLE_ENTITY);
+    }
+
+    this.resetCodes.delete(email);
   }
 
   private findAccount(where: AccountWhere, role: Role): Promise<Account> {
