@@ -1,6 +1,7 @@
 import { Admin } from '@common/decorators/admin.decorator';
 import { User } from '@common/decorators/user.decorator';
 import { toApiSchema } from '@common/helpers/api-schema.helper';
+import { Role } from '@common/types/role.enum';
 import { AuthGuard } from '@core/guards/auth.guard';
 import { AdminEntity } from '@modules/admin/admin.entity';
 import { AuthService } from '@modules/auth/auth.service';
@@ -27,9 +28,49 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('register')
-  @ApiBody({ schema: toApiSchema(z.object({ user: registerSchema })) })
+  @ApiBody({
+    schema: toApiSchema(z.object({ user: registerSchema })),
+    examples: {
+      client: {
+        summary: 'Client',
+        value: {
+          user: {
+            role: Role.CLIENT,
+            email: 'john@x.com',
+            username: 'john',
+            password: 'password123',
+          } satisfies RegisterDto,
+        },
+      },
+      admin: {
+        summary: 'Admin',
+        value: {
+          user: {
+            role: Role.ADMIN,
+            firstName: 'Ann',
+            lastName: 'Lee',
+            phone: '+380501234567',
+            email: 'admin@x.com',
+            password: 'password123',
+          } satisfies RegisterDto,
+        },
+      },
+    },
+  })
   @ApiOperation({ summary: 'Register new client or admin' })
-  @ApiResponse({ status: HttpStatus.OK, standardSchema: tokenResponseSchema })
+  @ApiResponse({ status: HttpStatus.CREATED, standardSchema: tokenResponseSchema })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description: 'Invalid request body',
+    schema: {
+      example: {
+        statusCode: 400,
+        timestamp: '2026-01-01T12:00:00.000Z',
+        path: '/auth/register',
+        message: ['firstName should not be empty', 'property username should not exist'],
+      },
+    },
+  })
   @ApiResponse({
     status: HttpStatus.UNPROCESSABLE_ENTITY,
     description: 'Validation errors',
@@ -49,7 +90,7 @@ export class AuthController {
 
   @Post('login')
   @ApiBody({ schema: toApiSchema(z.object({ user: loginSchema })) })
-  @ApiResponse({ status: HttpStatus.OK, standardSchema: tokenResponseSchema })
+  @ApiResponse({ status: HttpStatus.CREATED, standardSchema: tokenResponseSchema })
   @ApiResponse({ status: HttpStatus.UNPROCESSABLE_ENTITY, description: 'Invalid credentials' })
   @ApiOperation({ summary: 'Login user' })
   async login(@Body('user', { schema: loginSchema }) loginDto: LoginDto): Promise<AuthResponse> {
@@ -87,7 +128,7 @@ export class AuthController {
   }
 
   @Post('password/reset/send-otp')
-  @ApiResponse({ status: HttpStatus.OK, standardSchema: resetPasswordResponseSchema })
+  @ApiResponse({ status: HttpStatus.CREATED, standardSchema: resetPasswordResponseSchema })
   @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'User not found' })
   @ApiResponse({ status: HttpStatus.TOO_MANY_REQUESTS, description: 'Too many wrong codes' })
   @ApiResponse({
@@ -106,7 +147,7 @@ export class AuthController {
   }
 
   @Post('password/reset/verify-otp')
-  @ApiResponse({ status: HttpStatus.OK, standardSchema: tokenResponseSchema })
+  @ApiResponse({ status: HttpStatus.CREATED, standardSchema: tokenResponseSchema })
   @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'User not found' })
   @ApiResponse({
     schema: {
