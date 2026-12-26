@@ -99,7 +99,7 @@ async create(@Body({ schema: createOrderSchema }) newOrder: CreateOrderRequestDt
 
 ## Git
 
-- Branches: `feature/*`, `fix/*`, `chore/*`, `refactor/*`; PRs go to `main`.
+- Branches: `feature/*`, `fix/*`, `chore/*`, `refactor/*`; PRs go to `dev` and are opened only when the user asks.
 - Commit only when the user explicitly asks. When asked, commit as the user: no `Co-Authored-By` trailer, no AI attribution in the message.
 - Conventional commits, subject line only: `feat(order): add order CRUD`, `fix: change order search`, `chore(deps): update deps`.
 - Pre-commit hook (husky + lint-staged) runs eslint and prettier on staged `*.ts`.
