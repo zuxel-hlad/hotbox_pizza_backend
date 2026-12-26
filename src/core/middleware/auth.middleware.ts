@@ -16,20 +16,27 @@ export class AuthMiddleware implements NestMiddleware {
   ) {}
 
   async use(req: ExpressRequest, _res: Response, next: NextFunction) {
-    try {
-      const token = req.headers.authorization?.split(' ')[1];
-      const { tokenVersion, email, username, id, role } = verify(token, ACCESS_TOKEN_SECRET) as TokenPayload;
+    const payload = this.verifyToken(req.headers.authorization?.split(' ')[1]);
 
-      if (role === Role.ADMIN) {
-        req.admin = await this.adminService.findOne({ id, tokenVersion });
-      } else {
-        req.user = await this.userService.findCurrentUser({ id, tokenVersion, username, email });
-      }
-    } catch {
+    if (!payload) {
       req.user = null;
       req.admin = null;
+    } else if (payload.role === Role.ADMIN) {
+      const { id, tokenVersion } = payload;
+      req.admin = await this.adminService.findOne({ id, tokenVersion });
+    } else {
+      const { id, tokenVersion, username, email } = payload;
+      req.user = await this.userService.findCurrentUser({ id, tokenVersion, username, email });
     }
 
     next();
+  }
+
+  private verifyToken(token?: string): TokenPayload | null {
+    try {
+      return verify(token, ACCESS_TOKEN_SECRET) as TokenPayload;
+    } catch {
+      return null;
+    }
   }
 }

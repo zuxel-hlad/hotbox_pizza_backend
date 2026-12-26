@@ -72,12 +72,13 @@ describe('AuthMiddleware', () => {
     expect(next).toHaveBeenCalledTimes(1);
   });
 
-  it('sets user to null when the user lookup fails', async () => {
-    findCurrentUser.mockRejectedValue(new Error('Database error'));
+  it.each([
+    ['user', findCurrentUser, payload],
+    ['admin', findAdmin, { ...payload, role: Role.ADMIN }],
+  ])('passes the error on when the %s lookup fails', async (_account, lookup, tokenPayload) => {
+    lookup.mockRejectedValueOnce(new Error('Database error'));
 
-    const request = await run(`Token ${sign(payload, ACCESS_TOKEN_SECRET)}`);
-
-    expect(request.user).toBeNull();
-    expect(next).toHaveBeenCalledTimes(1);
+    await expect(run(`Token ${sign(tokenPayload, ACCESS_TOKEN_SECRET)}`)).rejects.toThrow('Database error');
+    expect(next).not.toHaveBeenCalled();
   });
 });
