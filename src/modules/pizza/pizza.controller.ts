@@ -119,7 +119,7 @@ export class PizzaController {
   @Roles([Role.ADMIN])
   @ApiResponse({ status: HttpStatus.FORBIDDEN, example: { statusCode: HttpStatus.FORBIDDEN, message: 'Forbidden.' } })
   @ApiSecurity('Token')
-  @ApiResponse({ status: HttpStatus.NO_CONTENT })
+  @ApiResponse({ status: HttpStatus.OK })
   @ApiResponse({ status: HttpStatus.NOT_FOUND, example: { statusCode: HttpStatus.NOT_FOUND, message: 'Not found' } })
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,

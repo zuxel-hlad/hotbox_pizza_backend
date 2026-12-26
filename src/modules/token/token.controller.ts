@@ -11,7 +11,7 @@ export class TokenController {
 
   @Post('renew')
   @ApiOperation({ summary: 'Renew access token' })
-  @ApiResponse({ status: HttpStatus.OK, standardSchema: tokenSchema })
+  @ApiResponse({ status: HttpStatus.CREATED, standardSchema: tokenSchema })
   @ApiResponse({
     status: HttpStatus.UNAUTHORIZED,
     description: 'Refresh token expired, invalid or revoked',
