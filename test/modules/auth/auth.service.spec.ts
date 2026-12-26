@@ -7,6 +7,7 @@ import {
 } from '@core/config/jwt.config';
 import { AdminEntity } from '@modules/admin/admin.entity';
 import { AdminService } from '@modules/admin/admin.service';
+import { RESET_CODE_MAX_ATTEMPTS, RESET_CODE_TTL_MS } from '@modules/auth/auth.constants';
 import { AuthService } from '@modules/auth/auth.service';
 import { MailService } from '@modules/mail/mail.service';
 import { UserEntity } from '@modules/user/user.entity';
@@ -224,43 +225,106 @@ describe('AuthService', () => {
 
       const response = await authService.sendResetPasswordCode({ email: 'john@x.com' });
 
-      expect(authService.otpCode).toMatch(/^\d{6}$/);
-      expect(mailService.sendResetCode).toHaveBeenCalledWith('john@x.com', authService.otpCode);
+      expect(mailService.sendResetCode).toHaveBeenCalledWith('john@x.com', expect.stringMatching(/^\d{6}$/));
       expect(response).toEqual({ message: 'Reset password code sent to jo*n@x.com', statusCode: HttpStatus.OK });
     });
   });
 
   describe('verifyResetPasswordCode', () => {
-    const verifyDto = { email: 'john@x.com', code: '123456', password: 'new-password123' };
+    const email = 'john@x.com';
+    const newPassword = 'new-password123';
+    const invalidCode = { message: 'Invalid otp code', status: HttpStatus.UNPROCESSABLE_ENTITY };
+    const startTime = 1_000_000;
+    let now: number;
 
-    it('rejects a wrong code', async () => {
-      authService.otpCode = '654321';
+    const requestCode = async (address = email): Promise<string> => {
+      await authService.sendResetPasswordCode({ email: address });
+      const [, code] = mailService.sendResetCode.mock.lastCall as [string, string];
 
-      await expect(authService.verifyResetPasswordCode(verifyDto)).rejects.toMatchObject({
-        message: 'Invalid otp code',
-        status: HttpStatus.UNPROCESSABLE_ENTITY,
-      });
+      return code;
+    };
+
+    const verifyCode = (code: string, address = email) =>
+      authService.verifyResetPasswordCode({ email: address, code, password: newPassword });
+
+    const guessWrong = async (times: number): Promise<void> => {
+      for (let i = 0; i < times; i++) {
+        await expect(verifyCode('wrong')).rejects.toMatchObject(invalidCode);
+      }
+    };
+
+    beforeEach(() => {
+      now = startTime;
+      jest.spyOn(Date, 'now').mockImplementation(() => now);
+      userRepository.findOne.mockImplementation(() => Promise.resolve(createUser()));
     });
 
-    it('rejects an unknown email', async () => {
-      authService.otpCode = verifyDto.code;
-      userRepository.findOne.mockResolvedValue(null);
-
-      await expect(authService.verifyResetPasswordCode(verifyDto)).rejects.toMatchObject({
-        message: 'The email "john@x.com" not found. Incorrect email.',
-        status: HttpStatus.UNPROCESSABLE_ENTITY,
-      });
+    afterEach(() => {
+      jest.restoreAllMocks();
     });
 
-    it('sets the new password and clears the code', async () => {
-      authService.otpCode = verifyDto.code;
-      userRepository.findOne.mockResolvedValue(createUser());
+    it('sets the new password', async () => {
+      const user = await verifyCode(await requestCode());
 
-      const user = await authService.verifyResetPasswordCode(verifyDto);
-
-      expect(await compare(verifyDto.password, user.password)).toBe(true);
+      expect(await compare(newPassword, user.password)).toBe(true);
       expect(user.tokenVersion).toBe(1);
-      expect(authService.otpCode).toBeNull();
+    });
+
+    it('rejects a code requested for another email', async () => {
+      const code = await requestCode('attacker@x.com');
+
+      await expect(verifyCode(code)).rejects.toMatchObject(invalidCode);
+      expect(userRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('accepts a code only once, even for parallel requests', async () => {
+      const code = await requestCode();
+
+      const results = await Promise.allSettled([verifyCode(code), verifyCode(code)]);
+
+      expect(results.map((result) => result.status)).toEqual(['fulfilled', 'rejected']);
+    });
+
+    it('accepts a code until it expires', async () => {
+      const code = await requestCode();
+      now += RESET_CODE_TTL_MS - 1;
+
+      await expect(verifyCode(code)).resolves.toBeDefined();
+    });
+
+    it('rejects an expired code', async () => {
+      const code = await requestCode();
+      now += RESET_CODE_TTL_MS;
+
+      await expect(verifyCode(code)).rejects.toMatchObject(invalidCode);
+    });
+
+    it('accepts the right code on the last attempt', async () => {
+      const code = await requestCode();
+      await guessWrong(RESET_CODE_MAX_ATTEMPTS - 1);
+
+      await expect(verifyCode(code)).resolves.toBeDefined();
+    });
+
+    it('locks the email after too many wrong codes until the code expires', async () => {
+      const code = await requestCode();
+      await guessWrong(RESET_CODE_MAX_ATTEMPTS);
+
+      await expect(verifyCode(code)).rejects.toMatchObject(invalidCode);
+      await expect(requestCode()).rejects.toMatchObject({ status: HttpStatus.TOO_MANY_REQUESTS });
+
+      now += RESET_CODE_TTL_MS;
+
+      await expect(verifyCode(await requestCode())).resolves.toBeDefined();
+    });
+
+    it('keeps the attempt count when a new code is requested', async () => {
+      await requestCode();
+      await guessWrong(RESET_CODE_MAX_ATTEMPTS - 1);
+      const code = await requestCode();
+      await guessWrong(1);
+
+      await expect(verifyCode(code)).rejects.toMatchObject(invalidCode);
     });
   });
 
