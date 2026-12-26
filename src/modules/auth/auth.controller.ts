@@ -89,6 +89,7 @@ export class AuthController {
   @Post('password/reset/send-otp')
   @ApiResponse({ status: HttpStatus.OK, standardSchema: resetPasswordResponseSchema })
   @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'User not found' })
+  @ApiResponse({ status: HttpStatus.TOO_MANY_REQUESTS, description: 'Too many wrong codes' })
   @ApiResponse({
     schema: {
       example: {

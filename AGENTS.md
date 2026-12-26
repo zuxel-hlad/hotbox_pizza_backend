@@ -113,6 +113,6 @@ async create(@Body({ schema: createOrderSchema }) newOrder: CreateOrderRequestDt
 ## Known gaps (do not fix unless asked)
 
 - DB connection (`src/core/database/database.config.ts`) and JWT secrets (`src/core/config/jwt.config.ts`) are hard-coded, not read from `.env`.
-- Password-reset OTP is kept in memory in `AuthService` (not per user, no expiry).
+- Password-reset OTP is kept in memory in `AuthService`: lost on restart and not shared between processes.
 - Admin registration is public: anyone can call `POST auth/register` with `role: ADMIN`.
 - `POST order/payment` and order reads (`order/list`, `order/:id`) have no `AuthGuard`.

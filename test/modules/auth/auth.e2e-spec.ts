@@ -179,6 +179,18 @@ describe('Auth (e2e)', () => {
       expectTokens(verifyResponse.body as AuthResponse);
     });
 
+    it('rejects a code requested for another email', async () => {
+      userRepository.findOne.mockResolvedValue({ ...user });
+      await request(server).post('/auth/password/reset/send-otp').send({ email: 'attacker@x.com' }).expect(201);
+      const [, code] = testApp.mailService.sendResetCode.mock.calls[0] as [string, string];
+
+      await request(server)
+        .post('/auth/password/reset/verify-otp')
+        .send({ email: user.email, code, password: 'new-password123' })
+        .expect(422);
+      expect(userRepository.save).not.toHaveBeenCalled();
+    });
+
     it('rejects an unknown email', async () => {
       userRepository.findOne.mockResolvedValue(null);
 
