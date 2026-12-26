@@ -1,6 +1,7 @@
 import { Admin } from '@common/decorators/admin.decorator';
 import { User } from '@common/decorators/user.decorator';
 import { toApiSchema } from '@common/helpers/api-schema.helper';
+import { Role } from '@common/types/role.enum';
 import { AuthGuard } from '@core/guards/auth.guard';
 import { AdminEntity } from '@modules/admin/admin.entity';
 import { AuthService } from '@modules/auth/auth.service';
@@ -27,7 +28,30 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('register')
-  @ApiBody({ schema: toApiSchema(z.object({ user: registerSchema })) })
+  @ApiBody({
+    schema: toApiSchema(z.object({ user: registerSchema })),
+    examples: {
+      client: {
+        summary: 'Client',
+        value: {
+          user: { role: Role.CLIENT, email: 'john@x.com', username: 'john', password: 'password123' },
+        },
+      },
+      admin: {
+        summary: 'Admin',
+        value: {
+          user: {
+            role: Role.ADMIN,
+            firstName: 'Ann',
+            lastName: 'Lee',
+            phone: '+380501234567',
+            email: 'admin@x.com',
+            password: 'password123',
+          },
+        },
+      },
+    },
+  })
   @ApiOperation({ summary: 'Register new client or admin' })
   @ApiResponse({ status: HttpStatus.OK, standardSchema: tokenResponseSchema })
   @ApiResponse({
