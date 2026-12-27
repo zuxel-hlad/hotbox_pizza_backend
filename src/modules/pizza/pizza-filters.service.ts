@@ -22,8 +22,12 @@ export class PizzaFiltersService {
       .createQueryBuilder('pizza')
       .where('(pizza.nameUa ILIKE :search OR pizza.nameEn ILIKE :search)', { search });
 
-    if (priceMin && priceMax) {
-      baseQuery.andWhere('pizza.price BETWEEN :priceMin AND :priceMax', { priceMin, priceMax });
+    if (priceMin) {
+      baseQuery.andWhere('pizza.price >= :priceMin', { priceMin });
+    }
+
+    if (priceMax) {
+      baseQuery.andWhere('pizza.price <= :priceMax', { priceMax });
     }
 
     if (price) {
@@ -37,6 +41,8 @@ export class PizzaFiltersService {
     if (favoritesCount) {
       filterOptions['pizza.favoritesCount'] = favoritesCount;
     }
+
+    filterOptions['pizza.id'] = SortEnum.DESC;
 
     const pizzasCount = await baseQuery.getCount();
 

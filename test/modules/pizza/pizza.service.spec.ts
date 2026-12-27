@@ -126,6 +126,16 @@ describe('PizzaService', () => {
 
       await expect(pizzaService.update({ price: 250 }, 1)).resolves.toMatchObject({ id: 1, price: 250 });
     });
+
+    it('assigns ids only to the new ingredients', async () => {
+      pizzaRepository.findOne.mockResolvedValue({ id: 1, ...pizzaDto });
+      const tomato = { id: 7, nameEn: 'Tomato', nameUa: 'Томат' };
+      const cheese = { nameEn: 'Cheese', nameUa: 'Сир' };
+
+      const pizza = await pizzaService.update({ ingredients: [tomato, cheese] }, 1);
+
+      expect(pizza.ingredients).toEqual([tomato, { ...cheese, id: 42 }]);
+    });
   });
 
   describe('toggleFavorite', () => {

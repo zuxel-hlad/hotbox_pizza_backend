@@ -67,7 +67,7 @@ export class PizzaService {
 
     const pizza = Object.assign(new PizzaEntity(), {
       ...createPizzaDto,
-      ingredients: ingredients.map((ingredient) => ({ ...ingredient, id: randomInt(1, 1_000_000_000) })),
+      ingredients: ingredients.map((ingredient) => ({ ...ingredient, id: this.createIngredientId() })),
     });
 
     return await this.pizzaRepository.save(pizza);
@@ -75,8 +75,12 @@ export class PizzaService {
 
   async update(updateDto: UpdatePizzaDtoRequest, id: number): Promise<PizzaEntity> {
     const pizza = await this.getSinglePizza(id);
+    const ingredients = updateDto.ingredients?.map((ingredient) => ({
+      ...ingredient,
+      id: ingredient.id ?? this.createIngredientId(),
+    }));
 
-    return await this.pizzaRepository.save(Object.assign(pizza, updateDto));
+    return await this.pizzaRepository.save(Object.assign(pizza, updateDto, ingredients && { ingredients }));
   }
 
   async toggleFavorite(userId: number, pizzaId: number): Promise<PizzaEntity> {
@@ -116,5 +120,9 @@ export class PizzaService {
     }
 
     return deleteResult;
+  }
+
+  private createIngredientId(): number {
+    return randomInt(1, 1_000_000_000);
   }
 }
