@@ -32,15 +32,21 @@ describe('PizzaFiltersService', () => {
     expect(getSearchParameter()).toBe(search);
   });
 
-  it('filters by a price range only when both bounds are set', async () => {
-    await getFilteredData({ priceMin: 100 });
-    expect(queryBuilder.andWhere).not.toHaveBeenCalled();
+  it.each([
+    [{}, []],
+    [{ priceMin: 100 }, [['pizza.price >= :priceMin', { priceMin: 100 }]]],
+    [{ priceMax: 300 }, [['pizza.price <= :priceMax', { priceMax: 300 }]]],
+    [
+      { priceMin: 100, priceMax: 300 },
+      [
+        ['pizza.price >= :priceMin', { priceMin: 100 }],
+        ['pizza.price <= :priceMax', { priceMax: 300 }],
+      ],
+    ],
+  ])('filters by the given price bounds %j', async (query, conditions) => {
+    await getFilteredData(query);
 
-    await getFilteredData({ priceMin: 100, priceMax: 300 });
-    expect(queryBuilder.andWhere).toHaveBeenCalledWith('pizza.price BETWEEN :priceMin AND :priceMax', {
-      priceMin: 100,
-      priceMax: 300,
-    });
+    expect(queryBuilder.andWhere.mock.calls).toEqual(conditions);
   });
 
   it('sorts by the requested columns', async () => {
