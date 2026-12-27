@@ -199,6 +199,17 @@ describe('Pizza (e2e)', () => {
         .send({ price: 250 })
         .expect(200, { ...pizza, price: 250 });
     });
+
+    it('clears the image', async () => {
+      authorizeAdmin();
+      pizzaRepository.findOne.mockResolvedValue({ ...pizza, imgUrl: 'https://x.com/pizza.png' });
+
+      await request(server)
+        .put('/pizza/update/1')
+        .set('Authorization', adminAuthHeader)
+        .send({ imgUrl: '' })
+        .expect(200, { ...pizza, imgUrl: '' });
+    });
   });
 
   describe('PUT /pizza/toggle/favorite/:id', () => {
