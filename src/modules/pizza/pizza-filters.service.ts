@@ -38,6 +38,8 @@ export class PizzaFiltersService {
       filterOptions['pizza.favoritesCount'] = favoritesCount;
     }
 
+    filterOptions['pizza.id'] = SortEnum.DESC;
+
     const pizzasCount = await baseQuery.getCount();
 
     const pizzas = await baseQuery

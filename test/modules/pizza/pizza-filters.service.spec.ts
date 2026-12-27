@@ -50,7 +50,22 @@ describe('PizzaFiltersService', () => {
       'pizza.price': 'ASC',
       'pizza.calories': 'DESC',
       'pizza.favoritesCount': 'ASC',
+      'pizza.id': 'DESC',
     });
+  });
+
+  it('uses the id only to break ties', async () => {
+    await getFilteredData({ price: SortEnum.ASC });
+
+    const [sortOptions] = queryBuilder.orderBy.mock.calls[0] as [Record<string, SortEnum>];
+
+    expect(Object.keys(sortOptions)).toEqual(['pizza.price', 'pizza.id']);
+  });
+
+  it('shows the newest pizzas first by default', async () => {
+    await getFilteredData({});
+
+    expect(queryBuilder.orderBy).toHaveBeenCalledWith({ 'pizza.id': 'DESC' });
   });
 
   it('pages the result', async () => {
