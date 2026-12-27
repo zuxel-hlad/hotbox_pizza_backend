@@ -1,3 +1,4 @@
+import { toLikePattern } from '@common/helpers/like-pattern.helper';
 import { toPagedData } from '@common/helpers/paged.helper';
 import { AdminEntity } from '@modules/admin/admin.entity';
 import { PagedAdminsRequestDto } from '@modules/admin/dto/paged-admins.dto';
@@ -19,14 +20,14 @@ export class AdminFiltersService {
 
     for (const [field, value] of Object.entries(fields)) {
       if (value) {
-        baseQuery.andWhere(`admin.${field} ILIKE :${field}`, { [field]: this.toLikePattern(value) });
+        baseQuery.andWhere(`admin.${field} ILIKE :${field}`, { [field]: toLikePattern(value) });
       }
     }
 
     if (search) {
       baseQuery.andWhere(
         '(admin.firstName ILIKE :search OR admin.lastName ILIKE :search OR admin.email ILIKE :search OR admin.phone ILIKE :search)',
-        { search: this.toLikePattern(search) },
+        { search: toLikePattern(search) },
       );
     }
 
@@ -51,9 +52,5 @@ export class AdminFiltersService {
       .getManyAndCount();
 
     return toPagedData(content, totalElements, page, pageSize);
-  }
-
-  private toLikePattern(value: string): string {
-    return `%${value.trim().replace(/[\\%_]/g, '\\$&')}%`;
   }
 }
