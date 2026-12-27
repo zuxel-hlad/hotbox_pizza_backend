@@ -139,7 +139,7 @@ export class AuthController {
       },
     },
   })
-  @ApiOperation({ summary: 'Reset user password' })
+  @ApiOperation({ summary: 'Send password reset code to email' })
   async sendResetPasswordCode(
     @Body({ schema: resetPasswordSchema }) resetPasswordDto: ResetPasswordDto,
   ): Promise<ResetPasswordCodeResponse> {
@@ -157,7 +157,7 @@ export class AuthController {
       },
     },
   })
-  @ApiOperation({ summary: 'Verify reset password code' })
+  @ApiOperation({ summary: 'Reset forgotten password with the emailed code' })
   async verifyResetPasswordCode(
     @Body({ schema: verifyResetPasswordSchema }) verifyResetPasswordDto: VerifyResetPasswordDto,
   ): Promise<AuthResponse> {
