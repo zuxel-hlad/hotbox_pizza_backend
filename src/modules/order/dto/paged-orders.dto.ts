@@ -13,6 +13,9 @@ export const pagedOrdersRequestSchema = pagedRequestSchema.extend({
   status: z.enum(OrderStatus).optional(),
   paymentType: z.enum(PaymentType).optional(),
   createdAt: z.iso.date().optional(),
+  search: z.string().optional(),
+  dateFrom: z.iso.datetime().optional(),
+  dateTo: z.iso.datetime().optional(),
 });
 
 export const pagedOrdersResponseSchema = createPagedSchema(createOrderResponseSchema);

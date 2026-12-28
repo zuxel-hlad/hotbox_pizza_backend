@@ -3,7 +3,6 @@ export const createRepositoryMock = () => ({
   findBy: jest.fn(),
   findOne: jest.fn(),
   existsBy: jest.fn(),
-  findAndCount: jest.fn(),
   save: jest.fn(<T>(entity: T) => Promise.resolve(entity)),
   delete: jest.fn(),
   createQueryBuilder: jest.fn(),

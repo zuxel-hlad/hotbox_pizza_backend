@@ -37,12 +37,12 @@ describe('AuthMiddleware', () => {
     expect(next).toHaveBeenCalledTimes(1);
   });
 
-  it('loads the user from a valid token', async () => {
+  it('loads the user by id and token version, so a changed name or email keeps the session', async () => {
     findCurrentUser.mockResolvedValue(user);
 
     const request = await run(`Token ${sign(payload, ACCESS_TOKEN_SECRET)}`);
 
-    expect(findCurrentUser).toHaveBeenCalledWith(payload);
+    expect(findCurrentUser).toHaveBeenCalledWith({ id: 7, tokenVersion: 2 });
     expect(request.user).toBe(user);
     expect(next).toHaveBeenCalledTimes(1);
   });

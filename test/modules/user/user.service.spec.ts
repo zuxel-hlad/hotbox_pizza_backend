@@ -1,5 +1,6 @@
 import { AdminService } from '@modules/admin/admin.service';
 import { UserResponseDto } from '@modules/user/dto/user-response.dto';
+import { UserFiltersService } from '@modules/user/user-filters.service';
 import { UserEntity } from '@modules/user/user.entity';
 import { UserService } from '@modules/user/user.service';
 import { HttpException, HttpStatus } from '@nestjs/common';
@@ -25,6 +26,7 @@ describe('UserService', () => {
     userService = new UserService(
       userRepository as unknown as Repository<UserEntity>,
       adminService as unknown as AdminService,
+      {} as UserFiltersService,
     );
   });
 
