@@ -4,6 +4,7 @@ import { UserEntity } from '@modules/user/user.entity';
 import { createQueryBuilderMock } from '@test/helpers/query-builder.mock';
 import { RepositoryMock } from '@test/helpers/repository.mock';
 import { createAdminAuthHeader, createAuthHeader, createTestApp, TestApp } from '@test/helpers/test-app.helper';
+import { mockTransaction } from '@test/helpers/transaction-manager.mock';
 import request from 'supertest';
 import { App } from 'supertest/types';
 
@@ -24,6 +25,8 @@ describe('User (e2e)', () => {
   beforeEach(() => {
     testApp.resetMocks();
     userRepository = testApp.repository(UserEntity);
+    const transactionManager = mockTransaction(userRepository, () => userRepository);
+    transactionManager.save.mockImplementation((entity: unknown) => userRepository.save(entity) as never);
   });
 
   afterAll(async () => {
@@ -215,7 +218,7 @@ describe('User (e2e)', () => {
     });
 
     it('updates the user and returns tokens', async () => {
-      userRepository.findOne.mockResolvedValueOnce({ ...user }).mockResolvedValueOnce({ ...user });
+      userRepository.findOne.mockResolvedValue({ ...user });
 
       const response = await request(server)
         .put('/user/update')

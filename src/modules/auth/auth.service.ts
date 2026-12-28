@@ -195,8 +195,8 @@ export class AuthService {
   }
 
   private async findByEmailOrFail(email: string): Promise<Account> {
-    const admin = await this.findAccount({ email }, Role.ADMIN);
-    const account = admin ?? (await this.findAccount({ email }, Role.CLIENT));
+    const admin = await this.findWithPassword({ email }, Role.ADMIN);
+    const account = admin ?? (await this.findWithPassword({ email }, Role.CLIENT));
 
     if (!account) {
       throw new HttpException(`The email "${email}" not found. Incorrect email.`, HttpStatus.UNPROCESSABLE_ENTITY);

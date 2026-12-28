@@ -24,7 +24,11 @@ export class UserService {
   }
 
   async createClient(createClientDto: CreateClientDto): Promise<ClientResponseDto> {
-    const client = await this.saveChanges(new UserEntity(), createClientDto);
+    const newClient = new UserEntity();
+
+    await this.ensureLoginIsFree(newClient, createClientDto);
+
+    const client = await this.userRepository.save(Object.assign(newClient, createClientDto));
 
     return this.buildUserResponse(client).user as ClientResponseDto;
   }
@@ -37,11 +41,9 @@ export class UserService {
       throw new HttpException('User not found', HttpStatus.NOT_FOUND);
     }
 
-    if (expectedBonuses !== undefined && expectedBonuses !== client.bonuses) {
-      throw new HttpException('Bonuses have been changed', HttpStatus.CONFLICT);
-    }
+    await this.ensureLoginIsFree(client, changes);
 
-    const updatedClient = await this.saveChanges(client, changes);
+    const updatedClient = await this.saveChanges(clientId, changes, expectedBonuses);
 
     return this.buildUserResponse(updatedClient).user as ClientResponseDto;
   }
@@ -49,7 +51,9 @@ export class UserService {
   async updateLoggedUser(userId: number, updateUserDto: UpdateUserDto): Promise<UserEntity> {
     const user = await this.findCurrentUser({ id: userId });
 
-    return await this.saveChanges(user, updateUserDto);
+    await this.ensureLoginIsFree(user, updateUserDto);
+
+    return await this.saveChanges(userId, updateUserDto);
   }
 
   findCurrentUser(where: FindOptionsWhere<UserEntity>): Promise<UserEntity> {
@@ -63,10 +67,10 @@ export class UserService {
     return { user: account };
   }
 
-  private async saveChanges(
+  private async ensureLoginIsFree(
     user: UserEntity,
     changes: CreateClientDto | UpdateUserDto | UpdateClientDto,
-  ): Promise<UserEntity> {
+  ): Promise<void> {
     if (changes.email && changes.email !== user.email) {
       await this.adminService.ensureEmailIsFree(changes.email);
     }
@@ -78,8 +82,21 @@ export class UserService {
         throw new HttpException('Username has been taken', HttpStatus.UNPROCESSABLE_ENTITY);
       }
     }
+  }
 
-    Object.assign(user, changes);
-    return await this.userRepository.save(user);
+  private async saveChanges(
+    userId: number,
+    changes: UpdateUserDto | UpdateClientDto,
+    expectedBonuses?: number,
+  ): Promise<UserEntity> {
+    return await this.userRepository.manager.transaction(async (manager) => {
+      const user = await manager.findOne(UserEntity, { where: { id: userId }, lock: { mode: 'pessimistic_write' } });
+
+      if (expectedBonuses !== undefined && expectedBonuses !== user.bonuses) {
+        throw new HttpException('Bonuses have been changed', HttpStatus.CONFLICT);
+      }
+
+      return await manager.save(Object.assign(user, changes));
+    });
   }
 }

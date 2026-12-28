@@ -270,6 +270,14 @@ describe('AuthService', () => {
       expect(user.tokenVersion).toBe(1);
     });
 
+    it('does not read bonuses, so the save cannot overwrite them', async () => {
+      await verifyCode(await requestCode());
+
+      const [{ select }] = userRepository.findOne.mock.lastCall as [{ select: object }];
+      expect(select).toMatchObject({ id: true, email: true, username: true });
+      expect(select).not.toHaveProperty('bonuses');
+    });
+
     it('rejects a code requested for another email', async () => {
       const code = await requestCode('attacker@x.com');
 
