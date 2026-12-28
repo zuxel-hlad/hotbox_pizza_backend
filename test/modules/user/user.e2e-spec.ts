@@ -151,6 +151,19 @@ describe('User (e2e)', () => {
       expect(userRepository.save).not.toHaveBeenCalled();
     });
 
+    it('changes the bonuses only when they are still the expected ones', async () => {
+      userRepository.findOne.mockImplementation(() => Promise.resolve({ ...user, bonuses: 250 }));
+
+      const response = await update({ bonuses: 200, expectedBonuses: 150 }).expect(409);
+      expect(response.body).toMatchObject({ message: 'Bonuses have been changed' });
+      expect(userRepository.save).not.toHaveBeenCalled();
+
+      await update({ bonuses: 300, expectedBonuses: 250 }).expect(200);
+      const [savedClient] = userRepository.save.mock.calls[0] as [object];
+      expect(savedClient).toMatchObject({ bonuses: 300 });
+      expect(savedClient).not.toHaveProperty('expectedBonuses');
+    });
+
     it('changes the given fields and returns the client without secrets', async () => {
       userRepository.findOne.mockResolvedValue({ ...user, phone: '+380501234567' });
 
