@@ -108,17 +108,41 @@ describe('Order (e2e)', () => {
       expect(response.body).toMatchObject({ ...newOrder, price: orderPrice, userId: null });
     });
 
-    it('links a paid order to the logged user and adds bonuses', async () => {
+    it('rejects a paid order from a client', async () => {
       userRepository.findOne.mockImplementation(() => Promise.resolve({ ...user }));
 
       const response = await request(server)
         .post('/order/create')
         .set('Authorization', createAuthHeader(user))
+        .send({ ...newOrder, status: OrderStatus.PAID, paymentType: PaymentType.ONLINE_PAYMENT })
+        .expect(403);
+
+      expect(response.body).toMatchObject({ message: 'Only admin can set order status' });
+      expect(transactionManager.save).not.toHaveBeenCalled();
+    });
+
+    it('rejects an invalid token instead of creating a guest order', async () => {
+      const response = await request(server)
+        .post('/order/create')
+        .set('Authorization', 'Token expired')
+        .send(newOrder)
+        .expect(401);
+
+      expect(response.body).toMatchObject({ message: 'Not authorized.' });
+      expect(transactionManager.save).not.toHaveBeenCalled();
+    });
+
+    it('lets an admin create a paid order', async () => {
+      const admin = { id: 9, email: 'admin@x.com', tokenVersion: 0 };
+      testApp.repository(AdminEntity).findOne.mockResolvedValue(admin);
+
+      const response = await request(server)
+        .post('/order/create')
+        .set('Authorization', createAdminAuthHeader(admin))
         .send({ ...newOrder, status: OrderStatus.PAID })
         .expect(201);
 
-      expect(response.body).toMatchObject({ userId: 1 });
-      expect(transactionManager.save).toHaveBeenCalledWith(expect.objectContaining({ bonuses: 250 }));
+      expect(response.body).toMatchObject({ adminId: 9, status: OrderStatus.PAID });
     });
 
     it('ignores a foreign user id sent by a client', async () => {
@@ -194,7 +218,7 @@ describe('Order (e2e)', () => {
   });
 
   describe('POST /order/payment', () => {
-    it('marks the order as paid', async () => {
+    it('saves the payment type and leaves the order pending', async () => {
       orderRepository.findOne.mockResolvedValue({ ...order });
 
       await request(server)
@@ -203,8 +227,46 @@ describe('Order (e2e)', () => {
         .expect(201);
 
       expect(transactionManager.save).toHaveBeenCalledWith(
-        expect.objectContaining({ status: OrderStatus.PAID, paymentType: PaymentType.ONLINE_PAYMENT }),
+        expect.objectContaining({ status: OrderStatus.PENDING, paymentType: PaymentType.ONLINE_PAYMENT }),
       );
+    });
+
+    it.each([
+      [1, 201],
+      [2, 403],
+    ])('responds to user 1 paying an order of user %i with %i', async (userId, status) => {
+      userRepository.findOne.mockImplementation(() => Promise.resolve({ ...user }));
+      orderRepository.findOne.mockResolvedValue({ ...order, userId });
+
+      await request(server)
+        .post('/order/payment')
+        .set('Authorization', createAuthHeader(user))
+        .send({ orderId: 5, paymentType: PaymentType.ONLINE_PAYMENT })
+        .expect(status);
+    });
+
+    it('rejects an invalid token', async () => {
+      orderRepository.findOne.mockResolvedValue({ ...order });
+
+      const response = await request(server)
+        .post('/order/payment')
+        .set('Authorization', 'Token expired')
+        .send({ orderId: 5, paymentType: PaymentType.ONLINE_PAYMENT })
+        .expect(401);
+
+      expect(response.body).toMatchObject({ message: 'Not authorized.' });
+      expect(transactionManager.save).not.toHaveBeenCalled();
+    });
+
+    it('rejects a guest paying an order of a user', async () => {
+      orderRepository.findOne.mockResolvedValue({ ...order, userId: 1 });
+
+      await request(server)
+        .post('/order/payment')
+        .send({ orderId: 5, paymentType: PaymentType.BONUS_PAYMENT })
+        .expect(403);
+
+      expect(transactionManager.save).not.toHaveBeenCalled();
     });
 
     it('rejects an unknown order', async () => {
