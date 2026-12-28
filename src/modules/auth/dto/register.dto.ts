@@ -1,14 +1,9 @@
-import { passwordSchema } from '@common/schemas/password.schema';
 import { Role } from '@common/types/role.enum';
 import { adminSchema } from '@modules/admin/dto/admin.dto';
+import { createClientSchema } from '@modules/user/dto/create-client.dto';
 import { z } from 'zod';
 
-const clientRegisterSchema = z.strictObject({
-  role: z.literal(Role.CLIENT),
-  email: z.email(),
-  username: z.string().min(1),
-  password: passwordSchema,
-});
+const clientRegisterSchema = createClientSchema.omit({ phone: true }).extend({ role: z.literal(Role.CLIENT) });
 
 const adminRegisterSchema = adminSchema.extend({ role: z.literal(Role.ADMIN) });
 
