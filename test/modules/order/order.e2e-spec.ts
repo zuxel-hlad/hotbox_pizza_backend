@@ -21,6 +21,7 @@ describe('Order (e2e)', () => {
   };
   const orderPrice = (200 + 30 + 50) * 2;
   const order = { id: 5, ...newOrder, price: orderPrice, userId: null };
+  const transactionManager = { save: jest.fn(<T>(entity: T) => Promise.resolve(entity)) };
   let testApp: TestApp;
   let server: App;
   let orderRepository: RepositoryMock;
@@ -35,6 +36,10 @@ describe('Order (e2e)', () => {
     testApp.resetMocks();
     orderRepository = testApp.repository(OrderEntity);
     userRepository = testApp.repository(UserEntity);
+    transactionManager.save.mockClear();
+    orderRepository.manager.transaction.mockImplementation(
+      (callback: (manager: typeof transactionManager) => Promise<OrderEntity>) => callback(transactionManager),
+    );
     testApp.repository(PizzaEntity).findBy.mockResolvedValue([{ id: 1, price: 200 }]);
     testApp.repository(ExtraIngredientEntity).findBy.mockResolvedValue([{ id: 10, price: 30 }]);
   });
@@ -112,7 +117,7 @@ describe('Order (e2e)', () => {
         .expect(201);
 
       expect(response.body).toMatchObject({ userId: 1 });
-      expect(userRepository.save).toHaveBeenCalledWith(expect.objectContaining({ bonuses: 250 }));
+      expect(transactionManager.save).toHaveBeenCalledWith(expect.objectContaining({ bonuses: 250 }));
     });
 
     it('ignores a foreign user id sent by a client', async () => {
