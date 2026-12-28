@@ -93,7 +93,7 @@ export class OrderController {
     example: { statusCode: HttpStatus.UNAUTHORIZED, message: 'Not authorized.' },
   })
   @ApiResponse({ status: HttpStatus.FORBIDDEN, example: { statusCode: HttpStatus.FORBIDDEN, message: 'Forbidden.' } })
-  @ApiOperation({ summary: 'Update order' })
+  @ApiOperation({ summary: 'Update order (admin only)' })
   async update(
     @Param('id', ParseIntPipe) orderId: number,
     @Body({ schema: updateOrderSchema }) updateOrderDto: UpdateOrderRequestDto,

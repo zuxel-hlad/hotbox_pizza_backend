@@ -58,7 +58,7 @@ export class AdminController {
 
   @Get('list')
   @ApiResponse({ status: HttpStatus.OK, standardSchema: pagedAdminsResponseSchema })
-  @ApiOperation({ summary: 'Get admins paged' })
+  @ApiOperation({ summary: 'Get admins paged (admin only)' })
   async findAll(
     @Query({ schema: pagedAdminsRequestSchema }) query: PagedAdminsRequestDto,
   ): Promise<PagedAdminResponse> {
@@ -68,7 +68,7 @@ export class AdminController {
   @Get(':id')
   @ApiResponse({ status: HttpStatus.OK, standardSchema: adminResponseSchema })
   @ApiAdminNotFound()
-  @ApiOperation({ summary: 'Find admin by id' })
+  @ApiOperation({ summary: 'Find admin by id (admin only)' })
   async findById(@Param('id', ParseIntPipe) adminId: number): Promise<AdminResponse> {
     return await this.adminService.findById(adminId);
   }
@@ -77,7 +77,7 @@ export class AdminController {
   @ApiResponse({ status: HttpStatus.OK, standardSchema: adminResponseSchema })
   @ApiAdminNotFound()
   @ApiEmailTaken()
-  @ApiOperation({ summary: 'Update admin' })
+  @ApiOperation({ summary: 'Update admin (admin only)' })
   async update(
     @Param('id', ParseIntPipe) adminId: number,
     @Body({ schema: updateAdminSchema }) updateAdminDto: UpdateAdminRequestDto,
@@ -88,7 +88,7 @@ export class AdminController {
   @Delete('delete/:id')
   @ApiResponse({ status: HttpStatus.OK })
   @ApiAdminNotFound()
-  @ApiOperation({ summary: 'Delete admin' })
+  @ApiOperation({ summary: 'Delete admin (admin only)' })
   async delete(@Param('id', ParseIntPipe) adminId: number): Promise<DeleteResult> {
     return await this.adminService.delete(adminId);
   }
