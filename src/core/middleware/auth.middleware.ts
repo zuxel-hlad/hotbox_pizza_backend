@@ -25,8 +25,8 @@ export class AuthMiddleware implements NestMiddleware {
       const { id, tokenVersion } = payload;
       req.admin = await this.adminService.findOne({ id, tokenVersion });
     } else {
-      const { id, tokenVersion, username, email } = payload;
-      req.user = await this.userService.findCurrentUser({ id, tokenVersion, username, email });
+      const { id, tokenVersion } = payload;
+      req.user = await this.userService.findCurrentUser({ id, tokenVersion });
     }
 
     next();

@@ -8,11 +8,23 @@ import { AdminEntity } from '@modules/admin/admin.entity';
 import { AuthService } from '@modules/auth/auth.service';
 import type { AuthResponse } from '@modules/auth/types/auth-response.interface';
 import { tokenResponseSchema } from '@modules/token/dto/token-response.dto';
+import {
+  type PagedUsersRequestDto,
+  pagedUsersRequestSchema,
+  type PagedUsersResponseDto,
+  pagedUsersResponseSchema,
+} from '@modules/user/dto/paged-users.dto';
+import { type UpdateClientDto, updateClientSchema } from '@modules/user/dto/update-client.dto';
 import { type UpdateUserDto, updateUserSchema } from '@modules/user/dto/update-user.dto';
-import { type UserResponseDto, userResponseSchema } from '@modules/user/dto/user-response.dto';
+import {
+  type ClientResponseDto,
+  clientResponseSchema,
+  type UserResponseDto,
+  userResponseSchema,
+} from '@modules/user/dto/user-response.dto';
 import { UserEntity } from '@modules/user/user.entity';
 import { UserService } from '@modules/user/user.service';
-import { Body, Controller, Get, HttpStatus, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpStatus, Param, ParseIntPipe, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBody, ApiOperation, ApiResponse, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 
@@ -32,6 +44,33 @@ export class UserController {
   @ApiResponse({ status: HttpStatus.UNAUTHORIZED, description: 'Not authorized' })
   getLoggedUser(@User() user: UserEntity, @Admin() admin: AdminEntity): UserResponseDto {
     return this.userService.buildUserResponse(admin ?? user);
+  }
+
+  @Get('list')
+  @Roles([Role.ADMIN])
+  @ApiOperation({ summary: 'Get clients paged' })
+  @ApiResponse({ status: HttpStatus.OK, standardSchema: pagedUsersResponseSchema })
+  @ApiResponse({ status: HttpStatus.UNAUTHORIZED, description: 'Not authorized' })
+  @ApiResponse({ status: HttpStatus.FORBIDDEN, description: 'Forbidden' })
+  async findAll(
+    @Query({ schema: pagedUsersRequestSchema }) query: PagedUsersRequestDto,
+  ): Promise<PagedUsersResponseDto> {
+    return await this.userService.findAll(query);
+  }
+
+  @Put('update/:id')
+  @Roles([Role.ADMIN])
+  @ApiOperation({ summary: 'Update client' })
+  @ApiResponse({ status: HttpStatus.OK, standardSchema: clientResponseSchema })
+  @ApiResponse({ status: HttpStatus.UNAUTHORIZED, description: 'Not authorized' })
+  @ApiResponse({ status: HttpStatus.FORBIDDEN, description: 'Forbidden' })
+  @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'User not found' })
+  @ApiResponse({ status: HttpStatus.UNPROCESSABLE_ENTITY, description: 'Email or username has been taken' })
+  async updateClient(
+    @Param('id', ParseIntPipe) clientId: number,
+    @Body({ schema: updateClientSchema }) updateClientDto: UpdateClientDto,
+  ): Promise<ClientResponseDto> {
+    return await this.userService.updateClient(clientId, updateClientDto);
   }
 
   @Put('update')

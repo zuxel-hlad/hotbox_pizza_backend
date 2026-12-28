@@ -14,7 +14,7 @@ REST API for the HotBox Pizza delivery service: pizza catalog with extra ingredi
 
 - **Auth**: register a client or an admin, login, refresh token renewal, password change and reset via email OTP
 - **Roles**: `ADMIN` manages all content, `CLIENT` reads content and manages own profile, favorites and orders
-- **Users**: profile, update, favorite pizzas
+- **Users**: profile, update, favorite pizzas; paged list with search and editing, including bonuses, for admins
 - **Admins**: paged list with filters by fields, search and placed orders; update, delete
 - **Pizzas**: read for everyone, CRUD for admins, filtering and pagination
 - **Extra ingredients**: read for everyone, CRUD for admins

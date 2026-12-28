@@ -1,13 +1,17 @@
+import { AdminEntity } from '@modules/admin/admin.entity';
 import { AuthResponse } from '@modules/auth/types/auth-response.interface';
 import { UserEntity } from '@modules/user/user.entity';
+import { createQueryBuilderMock } from '@test/helpers/query-builder.mock';
 import { RepositoryMock } from '@test/helpers/repository.mock';
-import { createAuthHeader, createTestApp, TestApp } from '@test/helpers/test-app.helper';
+import { createAdminAuthHeader, createAuthHeader, createTestApp, TestApp } from '@test/helpers/test-app.helper';
 import request from 'supertest';
 import { App } from 'supertest/types';
 
 describe('User (e2e)', () => {
   const user = { id: 1, email: 'john@x.com', username: 'john', tokenVersion: 0, bonuses: 150 };
   const authHeader = createAuthHeader(user);
+  const admin = { id: 5, email: 'admin@x.com', tokenVersion: 0 };
+  const adminAuthHeader = createAdminAuthHeader(admin);
   let testApp: TestApp;
   let server: App;
   let userRepository: RepositoryMock;
@@ -43,6 +47,85 @@ describe('User (e2e)', () => {
       const response = await request(server).get('/user/me').set('Authorization', authHeader).expect(200);
 
       expect(response.body).toEqual({ user: { id: 1, email: 'john@x.com', username: 'john', bonuses: 150 } });
+    });
+  });
+
+  describe('GET /user/list', () => {
+    it('is only for admins', async () => {
+      userRepository.findOne.mockResolvedValue({ ...user });
+
+      await request(server).get('/user/list?page=1&pageSize=10').expect(401);
+      await request(server).get('/user/list?page=1&pageSize=10').set('Authorization', authHeader).expect(403);
+    });
+
+    it('returns a page of clients', async () => {
+      testApp.repository(AdminEntity).findOne.mockResolvedValue(admin);
+      userRepository.createQueryBuilder.mockReturnValue(createQueryBuilderMock([{ id: 1, username: 'john' }]));
+
+      const response = await request(server)
+        .get('/user/list?page=1&pageSize=10&search=jo')
+        .set('Authorization', adminAuthHeader)
+        .expect(200);
+
+      expect(response.body).toMatchObject({ content: [{ id: 1, username: 'john' }], totalElements: 1 });
+    });
+  });
+
+  describe('PUT /user/update/:id', () => {
+    const update = (body: object) =>
+      request(server).put('/user/update/1').set('Authorization', adminAuthHeader).send(body);
+
+    beforeEach(() => {
+      testApp.repository(AdminEntity).findOne.mockResolvedValue(admin);
+    });
+
+    it('is only for admins', async () => {
+      userRepository.findOne.mockResolvedValue({ ...user });
+
+      await request(server).put('/user/update/1').send({ bonuses: 500 }).expect(401);
+      await request(server).put('/user/update/1').set('Authorization', authHeader).send({ bonuses: 500 }).expect(403);
+      expect(userRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('changes the given fields and returns the client without secrets', async () => {
+      userRepository.findOne.mockResolvedValue({ ...user, phone: '+380501234567' });
+
+      await update({ phone: '', bonuses: 0 }).expect(200, {
+        id: 1,
+        email: 'john@x.com',
+        username: 'john',
+        bonuses: 0,
+        phone: '',
+      });
+    });
+
+    it('responds 404 for an unknown client', async () => {
+      userRepository.findOne.mockResolvedValue(null);
+
+      const response = await update({ bonuses: 500 }).expect(404);
+
+      expect(response.body).toMatchObject({ message: 'User not found' });
+    });
+
+    it('rejects a taken username', async () => {
+      userRepository.findOne.mockResolvedValueOnce({ ...user }).mockResolvedValueOnce({ id: 2 });
+
+      const response = await update({ username: 'taken' }).expect(422);
+
+      expect(response.body).toMatchObject({ message: 'Username has been taken' });
+    });
+
+    it.each([
+      [{ bonuses: -1 }, 'bonuses must not be less than 0'],
+      [{ bonuses: 1.5 }, 'bonuses must be an integer number'],
+      [{ bonuses: 3_000_000_000 }, 'bonuses must not be greater than 2147483647'],
+      [{ username: ' ' }, 'username should not be empty'],
+      [{ phone: '123' }, 'phone must be a valid phone number'],
+      [{ role: 'ADMIN' }, 'property role should not exist'],
+    ])('rejects %p', async (body, message) => {
+      const response = await update(body).expect(400);
+
+      expect(response.body).toMatchObject({ message: [message] });
     });
   });
 
@@ -86,6 +169,7 @@ describe('User (e2e)', () => {
 
     it.each([
       [{ phone: '123' }, 'phone must be a valid phone number'],
+      [{ bonuses: 1000 }, 'property bonuses should not exist'],
       [{ image: 'ftp://x.com/a.png' }, 'image must be a URL address'],
       [{ birthDate: '31.12.2000' }, 'birthDate must be a valid ISO 8601 date string'],
     ])('rejects %p', async (body, message) => {
