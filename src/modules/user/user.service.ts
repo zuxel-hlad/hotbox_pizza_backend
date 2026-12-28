@@ -1,5 +1,6 @@
 import { AdminService } from '@modules/admin/admin.service';
 import { Account } from '@modules/auth/types/account.type';
+import { CreateClientDto } from '@modules/user/dto/create-client.dto';
 import { PagedUsersRequestDto, PagedUsersResponseDto } from '@modules/user/dto/paged-users.dto';
 import { UpdateClientDto } from '@modules/user/dto/update-client.dto';
 import { UpdateUserDto } from '@modules/user/dto/update-user.dto';
@@ -20,6 +21,12 @@ export class UserService {
 
   async findAll(query: PagedUsersRequestDto): Promise<PagedUsersResponseDto> {
     return await this.userFilters.getFilteredData(query);
+  }
+
+  async createClient(createClientDto: CreateClientDto): Promise<ClientResponseDto> {
+    const client = await this.saveChanges(new UserEntity(), createClientDto);
+
+    return this.buildUserResponse(client).user as ClientResponseDto;
   }
 
   async updateClient(clientId: number, updateClientDto: UpdateClientDto): Promise<ClientResponseDto> {
@@ -51,7 +58,10 @@ export class UserService {
     return { user: account };
   }
 
-  private async saveChanges(user: UserEntity, changes: UpdateUserDto | UpdateClientDto): Promise<UserEntity> {
+  private async saveChanges(
+    user: UserEntity,
+    changes: CreateClientDto | UpdateUserDto | UpdateClientDto,
+  ): Promise<UserEntity> {
     if (changes.email && changes.email !== user.email) {
       await this.adminService.ensureEmailIsFree(changes.email);
     }

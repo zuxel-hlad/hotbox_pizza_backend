@@ -8,6 +8,7 @@ import { AdminEntity } from '@modules/admin/admin.entity';
 import { AuthService } from '@modules/auth/auth.service';
 import type { AuthResponse } from '@modules/auth/types/auth-response.interface';
 import { tokenResponseSchema } from '@modules/token/dto/token-response.dto';
+import { type CreateClientDto, createClientSchema } from '@modules/user/dto/create-client.dto';
 import {
   type PagedUsersRequestDto,
   pagedUsersRequestSchema,
@@ -24,7 +25,7 @@ import {
 } from '@modules/user/dto/user-response.dto';
 import { UserEntity } from '@modules/user/user.entity';
 import { UserService } from '@modules/user/user.service';
-import { Body, Controller, Get, HttpStatus, Param, ParseIntPipe, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpStatus, Param, ParseIntPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBody, ApiOperation, ApiResponse, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 
@@ -48,7 +49,7 @@ export class UserController {
 
   @Get('list')
   @Roles([Role.ADMIN])
-  @ApiOperation({ summary: 'Get clients paged' })
+  @ApiOperation({ summary: 'Get clients paged (admin only)' })
   @ApiResponse({ status: HttpStatus.OK, standardSchema: pagedUsersResponseSchema })
   @ApiResponse({ status: HttpStatus.UNAUTHORIZED, description: 'Not authorized' })
   @ApiResponse({ status: HttpStatus.FORBIDDEN, description: 'Forbidden' })
@@ -58,9 +59,23 @@ export class UserController {
     return await this.userService.findAll(query);
   }
 
+  @Post('create')
+  @Roles([Role.ADMIN])
+  @ApiOperation({ summary: 'Create client (admin only)' })
+  @ApiResponse({ status: HttpStatus.CREATED, standardSchema: clientResponseSchema })
+  @ApiResponse({ status: HttpStatus.BAD_REQUEST, description: 'Invalid request body' })
+  @ApiResponse({ status: HttpStatus.UNAUTHORIZED, description: 'Not authorized' })
+  @ApiResponse({ status: HttpStatus.FORBIDDEN, description: 'Forbidden' })
+  @ApiResponse({ status: HttpStatus.UNPROCESSABLE_ENTITY, description: 'Email or username has been taken' })
+  async createClient(
+    @Body({ schema: createClientSchema }) createClientDto: CreateClientDto,
+  ): Promise<ClientResponseDto> {
+    return await this.userService.createClient(createClientDto);
+  }
+
   @Put('update/:id')
   @Roles([Role.ADMIN])
-  @ApiOperation({ summary: 'Update client' })
+  @ApiOperation({ summary: 'Update client (admin only)' })
   @ApiResponse({ status: HttpStatus.OK, standardSchema: clientResponseSchema })
   @ApiResponse({ status: HttpStatus.UNAUTHORIZED, description: 'Not authorized' })
   @ApiResponse({ status: HttpStatus.FORBIDDEN, description: 'Forbidden' })

@@ -13,12 +13,12 @@ REST API for the HotBox Pizza delivery service: pizza catalog with extra ingredi
 ## Features
 
 - **Auth**: register a client or an admin, login, refresh token renewal, password change and reset via email OTP
-- **Roles**: `ADMIN` manages all content, `CLIENT` reads content and manages own profile, favorites and orders
-- **Users**: profile, update, favorite pizzas; paged list with search and editing, including bonuses, for admins
+- **Roles**: `ADMIN` manages all content, `CLIENT` reads content, manages own profile and favorites, and places orders
+- **Users**: profile, update, favorite pizzas; for admins: paged list with search, creating clients, and editing, including bonuses
 - **Admins**: paged list with filters by fields, search and placed orders; update, delete
 - **Pizzas**: read for everyone, CRUD for admins, filtering and pagination
 - **Extra ingredients**: read for everyone, CRUD for admins
-- **Orders**: create (admins can order on behalf of a client), list with filters, update (admins), payment (stub)
+- **Orders**: create (guests without an account, clients, and admins on behalf of a client), list with filters, order result with full pizza data, update (admins), payment (stub)
 
 ## Getting started
 
@@ -45,7 +45,7 @@ docker run -d --name postgres -p 5432:5432 \
   -e POSTGRES_USER=hotbox_pizza_admin \
   -e POSTGRES_PASSWORD=12345678 \
   -e POSTGRES_DB=hotbox_pizza \
-  postgres:17
+  postgres:18
 ```
 
 Apply migrations:
@@ -108,7 +108,19 @@ The token carries the account role. Admin-only routes return `403 Forbidden` for
 }
 ```
 
-Login, token renewal, password change/reset and `GET /user/me` are shared by both roles. An email can belong to only one account, client or admin.
+### Creating a client as an admin
+
+`POST /user/create` with an admin token creates a client account. `phone` is optional. The response is the created client without tokens, unlike `POST /auth/register`.
+
+```json
+{ "email": "john@x.com", "username": "john", "password": "password123", "phone": "+380501234567" }
+```
+
+The admin passes the password on to the client, who logs in with `POST /auth/login` and can change it with `PUT /auth/password/change`.
+
+### Shared account routes
+
+Login, token renewal, password change/reset and `GET /user/me` are shared by both roles. An email can belong to only one account, client or admin, and is case-insensitive: it is stored and looked up in lower case.
 
 ## Scripts
 
@@ -138,7 +150,7 @@ npm run db:create -- src/core/database/migrations/AddSomethingToOrder
 ```
 src/
   main.ts, app.module.ts   bootstrap, Swagger, global exception filter and validation pipe
-  common/                  shared decorators, DTOs, filters, helpers, types
+  common/                  shared decorators, DTOs, filters, helpers, pipes, schemas, types
   core/                    infrastructure: config, database, guards, middleware
     database/migrations/   TypeORM migrations
   modules/                 feature modules
@@ -150,11 +162,12 @@ Each feature module follows the same layout (see `src/modules/order/`): module, 
 
 ## Development
 
-- Branches: `feature/*`, `fix/*`, `chore/*`, `refactor/*`; pull requests go to `main`.
+- Branches: `feature/*`, `fix/*`, `chore/*`, `refactor/*`; pull requests go to `dev`.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org): `feat(order): add order CRUD`.
 - The pre-commit hook runs ESLint and Prettier on staged files.
 - Schema changes go through migrations only (`synchronize` is disabled); never edit applied migrations.
 - Before opening a PR run `npx tsc --noEmit`, `npm run lint` and the tests.
+- GitHub Actions (`.github/workflows/ci.yml`) runs on pull requests and pushes to `dev` and `main`: type check, lint, format check, unit and e2e tests, build, and a migrations job that applies them and checks that they match the entities.
 
 Detailed coding conventions are in [AGENTS.md](AGENTS.md).
 

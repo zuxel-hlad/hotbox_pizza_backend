@@ -71,6 +71,70 @@ describe('User (e2e)', () => {
     });
   });
 
+  describe('POST /user/create', () => {
+    const client = { email: 'new@x.com', username: 'new', password: 'password123', phone: '+380501234567' };
+    const create = (body: object) =>
+      request(server).post('/user/create').set('Authorization', adminAuthHeader).send(body);
+
+    beforeEach(() => {
+      testApp.repository(AdminEntity).findOne.mockResolvedValue(admin);
+    });
+
+    it('is only for admins', async () => {
+      userRepository.findOne.mockResolvedValue({ ...user });
+
+      await request(server).post('/user/create').send(client).expect(401);
+      await request(server).post('/user/create').set('Authorization', authHeader).send(client).expect(403);
+      expect(userRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('creates a client and returns it without secrets', async () => {
+      userRepository.save.mockImplementation((entity: object) =>
+        Promise.resolve({ ...entity, id: 2, tokenVersion: 0 }),
+      );
+
+      await create(client).expect(201, { id: 2, email: 'new@x.com', username: 'new', phone: '+380501234567' });
+
+      expect(userRepository.save).toHaveBeenCalledWith(expect.any(UserEntity));
+      expect(userRepository.save).toHaveBeenCalledWith(expect.objectContaining(client));
+    });
+
+    it('stores the email in lower case', async () => {
+      await create({ ...client, email: 'New@X.com' }).expect(201);
+
+      expect(userRepository.save).toHaveBeenCalledWith(expect.objectContaining({ email: 'new@x.com' }));
+    });
+
+    it('rejects a taken email', async () => {
+      userRepository.existsBy.mockResolvedValue(true);
+
+      const response = await create(client).expect(422);
+
+      expect(response.body).toMatchObject({ message: 'Email has been taken' });
+      expect(userRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('rejects a taken username', async () => {
+      userRepository.findOne.mockResolvedValue({ id: 2 });
+
+      const response = await create(client).expect(422);
+
+      expect(response.body).toMatchObject({ message: 'Username has been taken' });
+      expect(userRepository.save).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [{ password: 'short' }, 'Password must be more than 8 characters long.'],
+      [{ email: undefined }, 'email should not be empty'],
+      [{ username: ' ' }, 'username should not be empty'],
+      [{ role: 'ADMIN' }, 'property role should not exist'],
+    ])('rejects %p', async (changes, message) => {
+      const response = await create({ ...client, ...changes }).expect(400);
+
+      expect(response.body).toMatchObject({ message: [message] });
+    });
+  });
+
   describe('PUT /user/update/:id', () => {
     const update = (body: object) =>
       request(server).put('/user/update/1').set('Authorization', adminAuthHeader).send(body);
@@ -169,6 +233,7 @@ describe('User (e2e)', () => {
 
     it.each([
       [{ phone: '123' }, 'phone must be a valid phone number'],
+      [{ username: '' }, 'username should not be empty'],
       [{ bonuses: 1000 }, 'property bonuses should not exist'],
       [{ image: 'ftp://x.com/a.png' }, 'image must be a URL address'],
       [{ birthDate: '31.12.2000' }, 'birthDate must be a valid ISO 8601 date string'],

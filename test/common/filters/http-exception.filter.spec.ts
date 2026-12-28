@@ -7,6 +7,10 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { QueryFailedError } from 'typeorm';
+
+const createQueryError = (code: string, detail: string) =>
+  new QueryFailedError('INSERT', [], Object.assign(new Error('Query failed'), { code, detail }));
 
 describe('HttpExceptionFilter', () => {
   const filter = new HttpExceptionFilter();
@@ -30,6 +34,16 @@ describe('HttpExceptionFilter', () => {
     [new NotFoundException('Order not found'), HttpStatus.NOT_FOUND, 'Order not found'],
     [new HttpException('Plain message', HttpStatus.I_AM_A_TEAPOT), HttpStatus.I_AM_A_TEAPOT, 'Plain message'],
     [new HttpException({ code: 1 }, HttpStatus.BAD_REQUEST), HttpStatus.BAD_REQUEST, '{"code":1}'],
+    [
+      createQueryError('23505', 'Key (username)=(john) already exists.'),
+      HttpStatus.UNPROCESSABLE_ENTITY,
+      'Username has been taken',
+    ],
+    [
+      createQueryError('23503', 'Key (userId)=(9) is not present in table "users".'),
+      HttpStatus.INTERNAL_SERVER_ERROR,
+      'Internal server error',
+    ],
     [new Error('Boom'), HttpStatus.INTERNAL_SERVER_ERROR, 'Internal server error'],
   ])('formats %p', (exception, expectedStatus, message) => {
     filter.catch(exception, host);

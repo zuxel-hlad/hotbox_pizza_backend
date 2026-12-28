@@ -103,6 +103,18 @@ describe('Auth (e2e)', () => {
       });
     });
 
+    it.each([
+      [{ username: ' ' }, 'username should not be empty'],
+      [{ phone: '+380501234567' }, 'property phone should not exist'],
+    ])('rejects a client with %p', async (changes, message) => {
+      const response = await request(server)
+        .post('/auth/register')
+        .send({ user: { ...newUser, ...changes } })
+        .expect(400);
+
+      expect(response.body).toMatchObject({ message: [message] });
+    });
+
     it('rejects a taken email', async () => {
       userRepository.existsBy.mockResolvedValue(true);
 
@@ -122,6 +134,17 @@ describe('Auth (e2e)', () => {
         .expect(201);
 
       expectTokens(response.body as AuthResponse);
+    });
+
+    it('ignores the letter case of the email', async () => {
+      userRepository.findOne.mockResolvedValue({ ...user });
+
+      await request(server)
+        .post('/auth/login')
+        .send({ user: { email: 'John@X.com', password } })
+        .expect(201);
+
+      expect(userRepository.findOne).toHaveBeenCalledWith(expect.objectContaining({ where: { email: 'john@x.com' } }));
     });
 
     it('rejects a wrong password', async () => {
