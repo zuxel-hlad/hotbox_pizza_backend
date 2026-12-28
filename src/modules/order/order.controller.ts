@@ -3,6 +3,7 @@ import { Roles } from '@common/decorators/roles.decorator';
 import { User } from '@common/decorators/user.decorator';
 import { Role } from '@common/types/role.enum';
 import { AuthGuard } from '@core/guards/auth.guard';
+import { OptionalAuthGuard } from '@core/guards/optional-auth.guard';
 import { type CreateOrderResultDto, createOrderResultSchema } from '@modules/order/dto/create-order-result.dto';
 import {
   type CreateOrderRequestDto,
@@ -57,6 +58,7 @@ export class OrderController {
   }
 
   @Post('create')
+  @UseGuards(OptionalAuthGuard)
   @ApiResponse({ status: HttpStatus.CREATED, standardSchema: createOrderResponseSchema })
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
@@ -64,9 +66,13 @@ export class OrderController {
   })
   @ApiResponse({
     status: HttpStatus.UNAUTHORIZED,
-    example: { statusCode: HttpStatus.UNAUTHORIZED, message: 'Not authorized' },
+    example: { statusCode: HttpStatus.UNAUTHORIZED, message: 'Not authorized.' },
   })
-  @ApiOperation({ summary: 'Create new order' })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    example: { statusCode: HttpStatus.FORBIDDEN, message: 'Only admin can set order status' },
+  })
+  @ApiOperation({ summary: 'Create new order (only admin can set a status other than PENDING)' })
   async create(
     @Body({ schema: createOrderSchema }) newOrder: CreateOrderRequestDto,
     @User('id') userId?: number,
@@ -106,13 +112,26 @@ export class OrderController {
   }
 
   @Post('payment')
+  @UseGuards(OptionalAuthGuard)
   @ApiResponse({ status: HttpStatus.CREATED })
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
     example: { statusCode: HttpStatus.BAD_REQUEST, message: 'Payment failed. Order not found' },
   })
-  @ApiOperation({ summary: 'Pay order' })
-  async payOrder(@Body({ schema: paymentSchema }) paymentDto: PaymentDto): Promise<void> {
-    return await this.orderService.payOrder(paymentDto);
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    example: { statusCode: HttpStatus.UNAUTHORIZED, message: 'Not authorized.' },
+  })
+  @ApiResponse({
+    status: HttpStatus.FORBIDDEN,
+    example: { statusCode: HttpStatus.FORBIDDEN, message: 'Payment failed. Order belongs to another user' },
+  })
+  @ApiOperation({ summary: 'Pay order (bonus payment marks it as PAID, other payment types wait for admin)' })
+  async payOrder(
+    @Body({ schema: paymentSchema }) paymentDto: PaymentDto,
+    @User('id') userId?: number,
+    @Admin('id') adminId?: number,
+  ): Promise<void> {
+    return await this.orderService.payOrder(paymentDto, userId, adminId);
   }
 }

@@ -28,6 +28,7 @@ describe('OrderService', () => {
   const pepperoni = { id: 2, price: 300 };
   const cheese = { id: 10, price: 30 };
   const orderPrice = (200 + 30 + 50) * 2 + (300 + 70) + 200;
+  const paidOnline = { status: OrderStatus.PAID, paymentType: PaymentType.ONLINE_PAYMENT };
   const paidWithBonuses = { status: OrderStatus.PAID, paymentType: PaymentType.BONUS_PAYMENT };
   const notEnoughBonuses = { message: 'Payment failed. Not enough bonuses', status: HttpStatus.BAD_REQUEST };
   const orderFilters = { getFilteredData: jest.fn() };
@@ -76,26 +77,51 @@ describe('OrderService', () => {
       expect(order).toMatchObject({ ...orderDto, price: orderPrice, userId: null });
     });
 
-    it.each([
-      [OrderStatus.PENDING, 150],
-      [OrderStatus.CANCELED, 150],
-      [OrderStatus.PAID, 250],
-      [OrderStatus.DONE, 250],
-    ])('links a %s order to the user and leaves %i bonuses', async (status, bonuses) => {
+    it.each([OrderStatus.PAID, OrderStatus.DONE, OrderStatus.CANCELED])(
+      'rejects the %s status from a client and a guest',
+      async (status) => {
+        const onlyAdmin = { message: 'Only admin can set order status', status: HttpStatus.FORBIDDEN };
+        const newOrder = { ...orderDto, ...paidOnline, status };
+
+        await expect(orderService.create(newOrder, 1)).rejects.toMatchObject(onlyAdmin);
+        await expect(orderService.create(newOrder)).rejects.toMatchObject(onlyAdmin);
+        expect(transactionManager.save).not.toHaveBeenCalled();
+      },
+    );
+
+    it('saves a pending client order without bonuses', async () => {
       const user = { id: 1, bonuses: 150 };
       userRepository.findOne.mockResolvedValue(user);
 
-      const order = await orderService.create({ ...orderDto, status }, 1);
+      const order = await orderService.create({ ...orderDto, paymentType: PaymentType.ONLINE_PAYMENT }, 1);
 
+      expect(order).toMatchObject({ userId: 1, status: OrderStatus.PENDING });
+      expect(user.bonuses).toBe(150);
+    });
+
+    it.each([
+      [OrderStatus.PENDING, PaymentType.ONLINE_PAYMENT, 150],
+      [OrderStatus.CANCELED, PaymentType.ONLINE_PAYMENT, 150],
+      [OrderStatus.PAID, PaymentType.ONLINE_PAYMENT, 250],
+      [OrderStatus.DONE, PaymentType.ONLINE_PAYMENT, 250],
+      [OrderStatus.PAID, PaymentType.CASH_PAYMENT, 150],
+      [OrderStatus.DONE, PaymentType.CASH_PAYMENT, 150],
+      [OrderStatus.PAID, PaymentType.WAIT_FOR_PAYMENT, 150],
+    ])('keeps the %s status of an admin order with %s and leaves %i bonuses', async (status, paymentType, bonuses) => {
+      const user = { id: 3, bonuses: 150 };
+      userRepository.findOne.mockResolvedValue(user);
+
+      const order = await orderService.create({ ...orderDto, status, paymentType, userId: 3 }, undefined, 9);
+
+      expect(order.status).toBe(status);
       expect(user.bonuses).toBe(bonuses);
-      expect(order.userId).toBe(1);
     });
 
     it('saves the user and the order in one transaction', async () => {
-      const user = { id: 1, bonuses: 150 };
+      const user = { id: 3, bonuses: 150 };
       userRepository.findOne.mockResolvedValue(user);
 
-      const order = await orderService.create({ ...orderDto, status: OrderStatus.PAID }, 1);
+      const order = await orderService.create({ ...orderDto, ...paidOnline, userId: 3 }, undefined, 9);
 
       expect(orderRepository.manager.transaction).toHaveBeenCalledTimes(1);
       expect(transactionManager.save.mock.calls).toEqual([[user], [order]]);
@@ -138,18 +164,20 @@ describe('OrderService', () => {
     });
 
     it('spends bonuses on an order created as already paid with them', async () => {
-      const user = { id: 1, bonuses: 2000 };
+      const user = { id: 3, bonuses: 2000 };
       userRepository.findOne.mockResolvedValue(user);
 
-      await orderService.create({ ...orderDto, ...paidWithBonuses }, 1);
+      await orderService.create({ ...orderDto, ...paidWithBonuses, userId: 3 }, undefined, 9);
 
-      expect(user.bonuses).toBe(2000 - orderPrice + 100);
+      expect(user.bonuses).toBe(2000 - orderPrice);
     });
 
     it('rejects an order created as paid with missing bonuses', async () => {
-      userRepository.findOne.mockResolvedValue({ id: 1, bonuses: orderPrice - 1 });
+      userRepository.findOne.mockResolvedValue({ id: 3, bonuses: orderPrice - 1 });
 
-      await expect(orderService.create({ ...orderDto, ...paidWithBonuses }, 1)).rejects.toMatchObject(notEnoughBonuses);
+      await expect(
+        orderService.create({ ...orderDto, ...paidWithBonuses, userId: 3 }, undefined, 9),
+      ).rejects.toMatchObject(notEnoughBonuses);
       expect(transactionManager.save).not.toHaveBeenCalled();
     });
 
@@ -221,7 +249,8 @@ describe('OrderService', () => {
 
     it('locks the order and its user before moving bonuses', async () => {
       const lock = { mode: 'pessimistic_write' };
-      orderRepository.findOne.mockResolvedValue({ id: 1, price: 400, userId: 3, status: PENDING });
+      const onlineOrder = { id: 1, price: 400, userId: 3, paymentType: PaymentType.ONLINE_PAYMENT };
+      orderRepository.findOne.mockResolvedValue({ ...onlineOrder, status: PENDING });
       userRepository.findOne.mockResolvedValue({ id: 3, bonuses: 500 });
 
       await orderService.update(1, { status: PAID });
@@ -260,16 +289,35 @@ describe('OrderService', () => {
       const cashOrder = { id: 1, price: 400, userId: 3, paymentType: PaymentType.CASH_PAYMENT };
 
       it.each([
+        [PENDING, PAID],
+        [PENDING, DONE],
+        [PAID, CANCELED],
+      ])('keeps bonuses when the status goes from %s to %s', async (status, newStatus) => {
+        orderRepository.findOne.mockResolvedValue({ ...cashOrder, status });
+
+        const order = await orderService.update(1, { status: newStatus });
+
+        expect(userRepository.findOne).not.toHaveBeenCalled();
+        expect(transactionManager.save.mock.calls).toEqual([[order]]);
+      });
+    });
+
+    describe('of an online order', () => {
+      const onlineOrder = { id: 1, price: 400, userId: 3, paymentType: PaymentType.ONLINE_PAYMENT };
+
+      it.each([
         [PENDING, PAID, 500, 600],
         [PENDING, DONE, 500, 600],
         [CANCELED, PAID, 500, 600],
         [PAID, PENDING, 500, 400],
         [PAID, CANCELED, 500, 400],
         [DONE, CANCELED, 500, 400],
-        [PAID, CANCELED, 50, 0],
+        [PAID, CANCELED, 50, -50],
+        [PAID, CANCELED, -100, -200],
+        [PENDING, PAID, -50, 50],
       ])('moves earned bonuses from %s to %s: %i -> %i', async (status, newStatus, bonuses, newBonuses) => {
         const user = { id: 3, bonuses };
-        orderRepository.findOne.mockResolvedValue({ ...cashOrder, status });
+        orderRepository.findOne.mockResolvedValue({ ...onlineOrder, status });
         userRepository.findOne.mockResolvedValue(user);
 
         const order = await orderService.update(1, { status: newStatus });
@@ -283,7 +331,7 @@ describe('OrderService', () => {
         [DONE, PAID],
         [PENDING, CANCELED],
       ])('keeps bonuses when the status goes from %s to %s', async (status, newStatus) => {
-        orderRepository.findOne.mockResolvedValue({ ...cashOrder, status });
+        orderRepository.findOne.mockResolvedValue({ ...onlineOrder, status });
 
         await orderService.update(1, { status: newStatus });
 
@@ -291,8 +339,18 @@ describe('OrderService', () => {
         expect(transactionManager.save).toHaveBeenCalledTimes(1);
       });
 
+      it('takes earned bonuses back when a paid order gets another payment type', async () => {
+        const user = { id: 3, bonuses: 500 };
+        orderRepository.findOne.mockResolvedValue({ ...onlineOrder, status: PAID });
+        userRepository.findOne.mockResolvedValue(user);
+
+        await orderService.update(1, { paymentType: PaymentType.CASH_PAYMENT });
+
+        expect(user.bonuses).toBe(400);
+      });
+
       it('pays a guest order', async () => {
-        orderRepository.findOne.mockResolvedValue({ ...cashOrder, userId: null, status: PENDING });
+        orderRepository.findOne.mockResolvedValue({ ...onlineOrder, userId: null, status: PENDING });
 
         await expect(orderService.update(1, { status: PAID })).resolves.toMatchObject({ status: PAID });
         expect(transactionManager.save).toHaveBeenCalledTimes(1);
@@ -303,12 +361,12 @@ describe('OrderService', () => {
       const bonusOrder = { id: 1, price: 400, userId: 3, paymentType: PaymentType.BONUS_PAYMENT };
 
       it.each([
-        [PENDING, PAID, 200],
-        [PENDING, DONE, 200],
-        [CANCELED, PAID, 200],
-        [PAID, PENDING, 800],
-        [PAID, CANCELED, 800],
-        [DONE, CANCELED, 800],
+        [PENDING, PAID, 100],
+        [PENDING, DONE, 100],
+        [CANCELED, PAID, 100],
+        [PAID, PENDING, 900],
+        [PAID, CANCELED, 900],
+        [DONE, CANCELED, 900],
       ])('moves bonuses together with the status from %s to %s', async (status, newStatus, bonuses) => {
         const user = { id: 3, bonuses: 500 };
         orderRepository.findOne.mockResolvedValue({ ...bonusOrder, status });
@@ -352,7 +410,7 @@ describe('OrderService', () => {
 
         await orderService.update(1, { status: PAID, pizzas: orderDto.pizzas });
 
-        expect(user.bonuses).toBe(2000 - orderPrice + 100);
+        expect(user.bonuses).toBe(2000 - orderPrice);
       });
 
       it.each([[{ id: 3, bonuses: 399 }], [null]])('rejects the payment by %p', async (user) => {
@@ -363,11 +421,37 @@ describe('OrderService', () => {
         expect(transactionManager.save).not.toHaveBeenCalled();
       });
 
-      it('does not let the earned bonuses pay for the same order', async () => {
-        orderRepository.findOne.mockResolvedValue({ ...bonusOrder, price: 100, status: PENDING });
-        userRepository.findOne.mockResolvedValue({ id: 3, bonuses: 0 });
+      it('returns bonuses to a user with a negative balance', async () => {
+        const user = { id: 3, bonuses: -500 };
+        orderRepository.findOne.mockResolvedValue({ ...bonusOrder, status: PAID });
+        userRepository.findOne.mockResolvedValue(user);
 
-        await expect(orderService.update(1, { status: PAID })).rejects.toMatchObject(notEnoughBonuses);
+        await orderService.update(1, { status: CANCELED });
+
+        expect(user.bonuses).toBe(-100);
+      });
+
+      it('does not let the bonuses of an online order pay for the same order', async () => {
+        const paidOnlineOrder = { ...bonusOrder, paymentType: PaymentType.ONLINE_PAYMENT, status: PAID };
+        orderRepository.findOne.mockResolvedValue(paidOnlineOrder);
+        userRepository.findOne.mockResolvedValue({ id: 3, bonuses: 499 });
+
+        await expect(orderService.update(1, { paymentType: PaymentType.BONUS_PAYMENT })).rejects.toMatchObject(
+          notEnoughBonuses,
+        );
+      });
+
+      it('leaves no bonuses after canceling an online order and the order paid with its bonuses', async () => {
+        const user = { id: 3, bonuses: 0 };
+        userRepository.findOne.mockResolvedValue(user);
+        orderRepository.findOne
+          .mockResolvedValueOnce({ ...bonusOrder, paymentType: PaymentType.ONLINE_PAYMENT, status: PAID })
+          .mockResolvedValueOnce({ ...bonusOrder, id: 2, price: 100, status: PAID });
+
+        await orderService.update(1, { status: CANCELED });
+        await orderService.update(2, { status: CANCELED });
+
+        expect(user.bonuses).toBe(0);
       });
 
       it('cancels an order of a deleted user', async () => {
@@ -431,7 +515,7 @@ describe('OrderService', () => {
       orderRepository.findOne.mockResolvedValue(null);
 
       await expect(
-        orderService.payOrder({ orderId: 1, paymentType: PaymentType.ONLINE_PAYMENT }),
+        orderService.payOrder({ orderId: 1, paymentType: PaymentType.ONLINE_PAYMENT }, 3),
       ).rejects.toMatchObject({ message: 'Payment failed. Order not found', status: HttpStatus.BAD_REQUEST });
     });
 
@@ -439,43 +523,55 @@ describe('OrderService', () => {
       orderRepository.findOne.mockResolvedValue({ id: 1, price: 400, userId: 3, status });
 
       await expect(
-        orderService.payOrder({ orderId: 1, paymentType: PaymentType.ONLINE_PAYMENT }),
+        orderService.payOrder({ orderId: 1, paymentType: PaymentType.ONLINE_PAYMENT }, 3),
       ).rejects.toMatchObject({ message: 'Payment failed. Order is not pending', status: HttpStatus.BAD_REQUEST });
       expect(userRepository.findOne).not.toHaveBeenCalled();
       expect(transactionManager.save).not.toHaveBeenCalled();
     });
 
-    it('marks the order as paid', async () => {
-      orderRepository.findOne.mockResolvedValue({ id: 1, status: OrderStatus.PENDING });
+    it.each([4, undefined])('rejects paying a foreign order by user %p', async (userId) => {
+      orderRepository.findOne.mockResolvedValue({ id: 1, status: OrderStatus.PENDING, price: 400, userId: 3 });
 
-      await orderService.payOrder({ orderId: 1, paymentType: PaymentType.ONLINE_PAYMENT });
-
-      expect(transactionManager.save).toHaveBeenCalledWith({
-        id: 1,
-        status: OrderStatus.PAID,
-        paymentType: PaymentType.ONLINE_PAYMENT,
+      await expect(
+        orderService.payOrder({ orderId: 1, paymentType: PaymentType.BONUS_PAYMENT }, userId),
+      ).rejects.toMatchObject({
+        message: 'Payment failed. Order belongs to another user',
+        status: HttpStatus.FORBIDDEN,
       });
+      expect(transactionManager.save).not.toHaveBeenCalled();
     });
 
-    it('adds bonuses for a cash payment', async () => {
+    it('lets an admin pay a client order', async () => {
       const user = { id: 3, bonuses: 500 };
-      const cashOrder = { id: 1, price: 400, userId: 3, paymentType: PaymentType.CASH_PAYMENT };
-      orderRepository.findOne.mockResolvedValue({ ...cashOrder, status: OrderStatus.PENDING });
+      orderRepository.findOne.mockResolvedValue({ id: 1, status: OrderStatus.PENDING, price: 400, userId: 3 });
       userRepository.findOne.mockResolvedValue(user);
 
-      await orderService.payOrder({ orderId: 1, paymentType: PaymentType.CASH_PAYMENT });
+      await orderService.payOrder({ orderId: 1, paymentType: PaymentType.BONUS_PAYMENT }, undefined, 9);
 
-      expect(user.bonuses).toBe(600);
+      expect(user.bonuses).toBe(100);
     });
+
+    it.each([PaymentType.ONLINE_PAYMENT, PaymentType.CASH_PAYMENT, PaymentType.WAIT_FOR_PAYMENT])(
+      'saves %s and leaves the order pending without bonuses',
+      async (paymentType) => {
+        const order = { id: 1, status: OrderStatus.PENDING, price: 400, userId: 3 };
+        orderRepository.findOne.mockResolvedValue({ ...order });
+
+        await orderService.payOrder({ orderId: 1, paymentType }, 3);
+
+        expect(userRepository.findOne).not.toHaveBeenCalled();
+        expect(transactionManager.save.mock.calls).toEqual([[{ ...order, paymentType }]]);
+      },
+    );
 
     it('pays the order with bonuses', async () => {
       const user = { id: 3, bonuses: 500 };
       orderRepository.findOne.mockResolvedValue({ id: 1, status: OrderStatus.PENDING, price: 400, userId: 3 });
       userRepository.findOne.mockResolvedValue(user);
 
-      await orderService.payOrder({ orderId: 1, paymentType: PaymentType.BONUS_PAYMENT });
+      await orderService.payOrder({ orderId: 1, paymentType: PaymentType.BONUS_PAYMENT }, 3);
 
-      expect(user.bonuses).toBe(200);
+      expect(user.bonuses).toBe(100);
       expect(transactionManager.save).toHaveBeenCalledWith(user);
       expect(transactionManager.save).toHaveBeenCalledWith(expect.objectContaining({ status: OrderStatus.PAID }));
     });
@@ -484,9 +580,9 @@ describe('OrderService', () => {
       orderRepository.findOne.mockResolvedValue({ id: 1, status: OrderStatus.PENDING, price: 400, userId: 3 });
       userRepository.findOne.mockResolvedValue({ id: 3, bonuses: 100 });
 
-      await expect(orderService.payOrder({ orderId: 1, paymentType: PaymentType.BONUS_PAYMENT })).rejects.toMatchObject(
-        { message: 'Payment failed. Not enough bonuses', status: HttpStatus.BAD_REQUEST },
-      );
+      await expect(
+        orderService.payOrder({ orderId: 1, paymentType: PaymentType.BONUS_PAYMENT }, 3),
+      ).rejects.toMatchObject({ message: 'Payment failed. Not enough bonuses', status: HttpStatus.BAD_REQUEST });
       expect(transactionManager.save).not.toHaveBeenCalled();
     });
   });
