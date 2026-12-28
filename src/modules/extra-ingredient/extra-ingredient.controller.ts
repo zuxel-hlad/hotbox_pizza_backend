@@ -58,7 +58,7 @@ export class ExtraIngredientController {
   })
   @ApiResponse({ status: HttpStatus.FORBIDDEN, example: { statusCode: HttpStatus.FORBIDDEN, message: 'Forbidden.' } })
   @ApiResponse({ status: HttpStatus.BAD_REQUEST, schema: { example: { message: 'Extra ingredient already exist.' } } })
-  @ApiOperation({ summary: 'Create new ingredient' })
+  @ApiOperation({ summary: 'Create new ingredient (admin only)' })
   async create(
     @Body({ schema: createExtraIngredientSchema }) ingredientDto: CreateExtraIngredientRequestDto,
   ): Promise<ExtraIngredientEntity> {
@@ -69,7 +69,7 @@ export class ExtraIngredientController {
   @ApiSecurity('Token')
   @ApiResponse({ status: HttpStatus.OK, standardSchema: createExtraIngredientResponseSchema })
   @ApiIngredientErrors()
-  @ApiOperation({ summary: 'Update extra ingredient' })
+  @ApiOperation({ summary: 'Update extra ingredient (admin only)' })
   @UseGuards(AuthGuard)
   @Roles([Role.ADMIN])
   async update(
@@ -83,7 +83,7 @@ export class ExtraIngredientController {
   @ApiSecurity('Token')
   @ApiResponse({ status: HttpStatus.OK })
   @ApiIngredientErrors()
-  @ApiOperation({ summary: 'Delete extra ingredient' })
+  @ApiOperation({ summary: 'Delete extra ingredient (admin only)' })
   @UseGuards(AuthGuard)
   @Roles([Role.ADMIN])
   async delete(@Param('id', ParseIntPipe) ingredientId: number): Promise<DeleteResult> {

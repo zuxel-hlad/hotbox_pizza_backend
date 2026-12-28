@@ -86,14 +86,14 @@ export class OrderController {
   })
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
-    example: { statusCode: HttpStatus.BAD_REQUEST, message: 'Order already paid. Pizzas cannot be changed' },
+    example: { statusCode: HttpStatus.BAD_REQUEST, message: 'Order is not pending. Pizzas cannot be changed' },
   })
   @ApiResponse({
     status: HttpStatus.UNAUTHORIZED,
     example: { statusCode: HttpStatus.UNAUTHORIZED, message: 'Not authorized.' },
   })
   @ApiResponse({ status: HttpStatus.FORBIDDEN, example: { statusCode: HttpStatus.FORBIDDEN, message: 'Forbidden.' } })
-  @ApiOperation({ summary: 'Update order' })
+  @ApiOperation({ summary: 'Update order (admin only)' })
   async update(
     @Param('id', ParseIntPipe) orderId: number,
     @Body({ schema: updateOrderSchema }) updateOrderDto: UpdateOrderRequestDto,

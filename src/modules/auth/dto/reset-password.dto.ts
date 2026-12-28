@@ -1,7 +1,8 @@
+import { emailSchema } from '@common/schemas/email.schema';
 import { z } from 'zod';
 
 export const resetPasswordSchema = z.strictObject({
-  email: z.email(),
+  email: emailSchema,
 });
 
 export const resetPasswordResponseSchema = z.object({

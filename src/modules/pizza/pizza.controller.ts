@@ -91,7 +91,7 @@ export class PizzaController {
     status: HttpStatus.CONFLICT,
     example: { statusCode: HttpStatus.CONFLICT, message: 'Pizza with "PizzaNameEn" and "PizzaNameUa" already exist.' },
   })
-  @ApiOperation({ summary: 'Create new pizza' })
+  @ApiOperation({ summary: 'Create new pizza (admin only)' })
   async create(@Body({ schema: createPizzaSchema }) createPizzaDto: CreatePizzaDtoRequest): Promise<PizzaEntity> {
     return await this.pizzaService.create(createPizzaDto);
   }
@@ -106,7 +106,7 @@ export class PizzaController {
     status: HttpStatus.UNAUTHORIZED,
     example: { statusCode: HttpStatus.UNAUTHORIZED, message: 'Not authorized' },
   })
-  @ApiOperation({ summary: 'Update single pizza' })
+  @ApiOperation({ summary: 'Update single pizza (admin only)' })
   async update(
     @Body({ schema: updatePizzaSchema }) updateDto: UpdatePizzaDtoRequest,
     @Param('id', ParseIntPipe) id: number,
@@ -125,7 +125,7 @@ export class PizzaController {
     status: HttpStatus.BAD_REQUEST,
     example: { statusCode: HttpStatus.BAD_REQUEST, message: 'Validation failed' },
   })
-  @ApiOperation({ summary: 'Delete single pizza' })
+  @ApiOperation({ summary: 'Delete single pizza (admin only)' })
   async deleteSinglePizza(@Param('id', ParseIntPipe) id: number): Promise<DeleteResult> {
     return await this.pizzaService.deleteSinglePizza(id);
   }

@@ -1,5 +1,6 @@
 export const createQueryBuilderMock = <T>(entities: T[] = [], count = entities.length) => {
   const builder = {
+    select: jest.fn(),
     where: jest.fn(),
     orWhere: jest.fn(),
     andWhere: jest.fn(),
@@ -12,7 +13,7 @@ export const createQueryBuilderMock = <T>(entities: T[] = [], count = entities.l
     getManyAndCount: jest.fn().mockResolvedValue([entities, count]),
   };
 
-  for (const method of ['where', 'orWhere', 'andWhere', 'clone', 'skip', 'take', 'orderBy'] as const) {
+  for (const method of ['select', 'where', 'orWhere', 'andWhere', 'clone', 'skip', 'take', 'orderBy'] as const) {
     builder[method].mockReturnValue(builder);
   }
 
