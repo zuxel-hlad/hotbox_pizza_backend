@@ -10,6 +10,7 @@ import {
   CHEESE_CRUST_PRICE,
   ORDER_BONUSES,
   OrderStatus,
+  PAID_ORDER_STATUSES,
   PaymentType,
   SAUSAGE_CRUST_PRICE,
 } from '@modules/order/order.constants';
@@ -53,23 +54,26 @@ export class OrderService {
       throw new HttpException('User not found', HttpStatus.NOT_FOUND);
     }
 
-    if (user) {
-      user.bonuses += ORDER_BONUSES;
-      await this.userRepository.save(user);
-    }
-
     const order = Object.assign(new OrderEntity(), {
       ...orderData,
       price: this.calculatePrice(pizzas),
       userId: user?.id ?? null,
       adminId: adminId ?? null,
     });
+    const spentBonuses = this.getSpentBonuses(order);
 
-    return await this.orderRepository.save(order);
+    this.ensureEnoughBonuses(user, spentBonuses);
+
+    if (user) {
+      user.bonuses += ORDER_BONUSES - spentBonuses;
+    }
+
+    return await this.saveWithUser(order, user);
   }
 
   async update(orderId: number, updateOrderDto: UpdateOrderRequestDto): Promise<OrderResponse> {
     const order = await this.findById(orderId);
+    const spentBonuses = this.getSpentBonuses(order);
 
     if (updateOrderDto.pizzas && order.status !== OrderStatus.PENDING) {
       throw new HttpException('Order is not pending. Pizzas cannot be changed', HttpStatus.BAD_REQUEST);
@@ -84,7 +88,7 @@ export class OrderService {
 
     Object.assign(order, updateOrderDto);
 
-    return await this.orderRepository.save(order);
+    return await this.saveWithBonuses(order, this.getSpentBonuses(order) - spentBonuses);
   }
 
   async findById(orderId: number): Promise<OrderResponse> {
@@ -112,28 +116,54 @@ export class OrderService {
       throw new HttpException('Payment failed. Order not found', HttpStatus.BAD_REQUEST);
     }
 
-    if (order.status === OrderStatus.PAID) {
+    if (order.status === OrderStatus.PAID || this.getSpentBonuses(order) > 0) {
       throw new HttpException('Payment failed. Order already paid', HttpStatus.BAD_REQUEST);
     }
 
     Object.assign(order, { paymentType, status: OrderStatus.PAID });
 
-    if (paymentType !== PaymentType.BONUS_PAYMENT) {
-      await this.orderRepository.save(order);
-      return;
+    await this.saveWithBonuses(order, this.getSpentBonuses(order));
+  }
+
+  private getSpentBonuses({ paymentType, status, price }: OrderEntity): number {
+    const isPaidWithBonuses = paymentType === PaymentType.BONUS_PAYMENT && PAID_ORDER_STATUSES.includes(status);
+
+    return isPaidWithBonuses ? price : 0;
+  }
+
+  private ensureEnoughBonuses(user: UserEntity | null, bonusesToSpend: number): void {
+    const availableBonuses = user?.bonuses ?? 0;
+
+    if (availableBonuses < bonusesToSpend) {
+      throw new HttpException('Payment failed. Not enough bonuses', HttpStatus.BAD_REQUEST);
+    }
+  }
+
+  private async saveWithBonuses(order: OrderEntity, bonusesToSpend: number): Promise<OrderEntity> {
+    if (bonusesToSpend === 0) {
+      return await this.orderRepository.save(order);
     }
 
     const user = await this.findUserById(order.userId);
 
-    if (!user || user.bonuses < order.price) {
-      throw new HttpException('Payment failed. Not enough bonuses', HttpStatus.BAD_REQUEST);
+    this.ensureEnoughBonuses(user, bonusesToSpend);
+
+    if (user) {
+      user.bonuses -= bonusesToSpend;
     }
 
-    user.bonuses -= order.price;
+    return await this.saveWithUser(order, user);
+  }
 
-    await this.orderRepository.manager.transaction(async (manager) => {
+  private async saveWithUser(order: OrderEntity, user: UserEntity | null): Promise<OrderEntity> {
+    if (!user) {
+      return await this.orderRepository.save(order);
+    }
+
+    return await this.orderRepository.manager.transaction(async (manager) => {
       await manager.save(user);
-      await manager.save(order);
+
+      return await manager.save(order);
     });
   }
 
