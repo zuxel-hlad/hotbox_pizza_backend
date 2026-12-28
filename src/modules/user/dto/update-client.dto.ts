@@ -1,13 +1,9 @@
-import { phoneSchema } from '@common/schemas/phone.schema';
+import { createClientSchema } from '@modules/user/dto/create-client.dto';
 import { z } from 'zod';
 
-export const updateClientSchema = z
-  .strictObject({
-    email: z.email(),
-    username: z.string().trim().min(1),
-    phone: z.union([phoneSchema, z.literal('')]),
-    bonuses: z.int32().min(0),
-  })
+export const updateClientSchema = createClientSchema
+  .omit({ password: true })
+  .extend({ bonuses: z.int32().min(0) })
   .partial();
 
 export type UpdateClientDto = z.infer<typeof updateClientSchema>;
