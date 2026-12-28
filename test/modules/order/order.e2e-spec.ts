@@ -3,6 +3,7 @@ import { OrderStatus, PaymentType } from '@modules/order/order.constants';
 import { OrderEntity } from '@modules/order/order.entity';
 import { PizzaEntity } from '@modules/pizza/pizza.entity';
 import { UserEntity } from '@modules/user/user.entity';
+import { createQueryBuilderMock } from '@test/helpers/query-builder.mock';
 import { RepositoryMock } from '@test/helpers/repository.mock';
 import { createAuthHeader, createTestApp, TestApp } from '@test/helpers/test-app.helper';
 import request from 'supertest';
@@ -44,7 +45,7 @@ describe('Order (e2e)', () => {
 
   describe('GET /order/list', () => {
     it('returns a page of orders', async () => {
-      orderRepository.findAndCount.mockResolvedValue([[order], 1]);
+      orderRepository.createQueryBuilder.mockReturnValue(createQueryBuilderMock([order]));
 
       const response = await request(server)
         .get('/order/list')
@@ -59,6 +60,7 @@ describe('Order (e2e)', () => {
       [{ orderId: 'abc' }, 'orderId must be a number'],
       [{ createdAt: '01.01.2026' }, 'createdAt must be a valid ISO 8601 date string'],
       [{ primaryPhone: '0501234567' }, 'primaryPhone must be a valid phone number'],
+      [{ dateFrom: '2026-10-09' }, 'dateFrom must be a valid ISO 8601 date string'],
     ])('rejects the query %p', async (query, message) => {
       const response = await request(server)
         .get('/order/list')
