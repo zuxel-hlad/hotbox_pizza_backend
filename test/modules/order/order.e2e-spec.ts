@@ -1,3 +1,4 @@
+import { AdminEntity } from '@modules/admin/admin.entity';
 import { ExtraIngredientEntity } from '@modules/extra-ingredient/extra-ingredient.entity';
 import { OrderStatus, PaymentType } from '@modules/order/order.constants';
 import { OrderEntity } from '@modules/order/order.entity';
@@ -5,7 +6,8 @@ import { PizzaEntity } from '@modules/pizza/pizza.entity';
 import { UserEntity } from '@modules/user/user.entity';
 import { createQueryBuilderMock } from '@test/helpers/query-builder.mock';
 import { RepositoryMock } from '@test/helpers/repository.mock';
-import { createAuthHeader, createTestApp, TestApp } from '@test/helpers/test-app.helper';
+import { createAdminAuthHeader, createAuthHeader, createTestApp, TestApp } from '@test/helpers/test-app.helper';
+import { mockTransaction, TransactionManagerMock } from '@test/helpers/transaction-manager.mock';
 import request from 'supertest';
 import { App } from 'supertest/types';
 
@@ -21,7 +23,7 @@ describe('Order (e2e)', () => {
   };
   const orderPrice = (200 + 30 + 50) * 2;
   const order = { id: 5, ...newOrder, price: orderPrice, userId: null };
-  const transactionManager = { save: jest.fn(<T>(entity: T) => Promise.resolve(entity)) };
+  let transactionManager: TransactionManagerMock;
   let testApp: TestApp;
   let server: App;
   let orderRepository: RepositoryMock;
@@ -36,9 +38,8 @@ describe('Order (e2e)', () => {
     testApp.resetMocks();
     orderRepository = testApp.repository(OrderEntity);
     userRepository = testApp.repository(UserEntity);
-    transactionManager.save.mockClear();
-    orderRepository.manager.transaction.mockImplementation(
-      (callback: (manager: typeof transactionManager) => Promise<OrderEntity>) => callback(transactionManager),
+    transactionManager = mockTransaction(orderRepository, (entity) =>
+      entity === OrderEntity ? orderRepository : userRepository,
     );
     testApp.repository(PizzaEntity).findBy.mockResolvedValue([{ id: 1, price: 200 }]);
     testApp.repository(ExtraIngredientEntity).findBy.mockResolvedValue([{ id: 10, price: 30 }]);
@@ -107,13 +108,13 @@ describe('Order (e2e)', () => {
       expect(response.body).toMatchObject({ ...newOrder, price: orderPrice, userId: null });
     });
 
-    it('links the order to the logged user and adds bonuses', async () => {
-      userRepository.findOne.mockResolvedValueOnce(user).mockResolvedValueOnce({ ...user });
+    it('links a paid order to the logged user and adds bonuses', async () => {
+      userRepository.findOne.mockImplementation(() => Promise.resolve({ ...user }));
 
       const response = await request(server)
         .post('/order/create')
         .set('Authorization', createAuthHeader(user))
-        .send(newOrder)
+        .send({ ...newOrder, status: OrderStatus.PAID })
         .expect(201);
 
       expect(response.body).toMatchObject({ userId: 1 });
@@ -160,6 +161,38 @@ describe('Order (e2e)', () => {
     });
   });
 
+  describe('PUT /order/update/:id', () => {
+    const admin = { id: 9, email: 'admin@x.com', tokenVersion: 0 };
+    const updatedAt = '2026-12-28T10:00:00.123Z';
+    const update = (body: object) =>
+      request(server).put('/order/update/5').set('Authorization', createAdminAuthHeader(admin)).send(body);
+
+    beforeEach(() => {
+      testApp.repository(AdminEntity).findOne.mockResolvedValue(admin);
+      orderRepository.findOne.mockResolvedValue({ ...order, updatedAt: new Date(updatedAt) });
+    });
+
+    it('updates an order that is still the same', async () => {
+      const response = await update({ comment: 'call me', expectedUpdatedAt: updatedAt }).expect(200);
+
+      expect(response.body).toMatchObject({ comment: 'call me', updatedAt });
+      expect(response.body).not.toHaveProperty('expectedUpdatedAt');
+    });
+
+    it('rejects changes of an outdated order', async () => {
+      const response = await update({ comment: 'call me', expectedUpdatedAt: '2026-12-28T09:00:00.000Z' }).expect(409);
+
+      expect(response.body).toMatchObject({ message: 'Order has been changed' });
+      expect(transactionManager.save).not.toHaveBeenCalled();
+    });
+
+    it('rejects an invalid expected date', async () => {
+      const response = await update({ expectedUpdatedAt: 'yesterday' }).expect(400);
+
+      expect(response.body).toMatchObject({ message: ['expectedUpdatedAt must be a valid ISO 8601 date string'] });
+    });
+  });
+
   describe('POST /order/payment', () => {
     it('marks the order as paid', async () => {
       orderRepository.findOne.mockResolvedValue({ ...order });
@@ -169,7 +202,7 @@ describe('Order (e2e)', () => {
         .send({ orderId: 5, paymentType: PaymentType.ONLINE_PAYMENT })
         .expect(201);
 
-      expect(orderRepository.save).toHaveBeenCalledWith(
+      expect(transactionManager.save).toHaveBeenCalledWith(
         expect.objectContaining({ status: OrderStatus.PAID, paymentType: PaymentType.ONLINE_PAYMENT }),
       );
     });

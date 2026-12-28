@@ -5,6 +5,7 @@ import { UserEntity } from '@modules/user/user.entity';
 import { createQueryBuilderMock } from '@test/helpers/query-builder.mock';
 import { RepositoryMock } from '@test/helpers/repository.mock';
 import { createAdminAuthHeader, createAuthHeader, createTestApp, TestApp } from '@test/helpers/test-app.helper';
+import { createTransactionManagerMock, TransactionManagerMock } from '@test/helpers/transaction-manager.mock';
 import request from 'supertest';
 import { App } from 'supertest/types';
 
@@ -76,7 +77,13 @@ describe('Admin (e2e)', () => {
 
     it('updates the order', async () => {
       adminRepository.findOne.mockResolvedValueOnce(admin);
-      testApp.repository(OrderEntity).findOne.mockResolvedValue({ id: 1, comment: '' });
+      const manager = createTransactionManagerMock();
+      manager.findOne.mockResolvedValue({ id: 1, comment: '' });
+      testApp
+        .repository(OrderEntity)
+        .manager.transaction.mockImplementation((callback: (manager: TransactionManagerMock) => Promise<OrderEntity>) =>
+          callback(manager),
+        );
 
       await request(server)
         .put('/order/update/1')
