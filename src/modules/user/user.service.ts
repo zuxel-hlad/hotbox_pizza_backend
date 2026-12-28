@@ -30,13 +30,18 @@ export class UserService {
   }
 
   async updateClient(clientId: number, updateClientDto: UpdateClientDto): Promise<ClientResponseDto> {
+    const { expectedBonuses, ...changes } = updateClientDto;
     const client = await this.findCurrentUser({ id: clientId });
 
     if (!client) {
       throw new HttpException('User not found', HttpStatus.NOT_FOUND);
     }
 
-    const updatedClient = await this.saveChanges(client, updateClientDto);
+    if (expectedBonuses !== undefined && expectedBonuses !== client.bonuses) {
+      throw new HttpException('Bonuses have been changed', HttpStatus.CONFLICT);
+    }
+
+    const updatedClient = await this.saveChanges(client, changes);
 
     return this.buildUserResponse(updatedClient).user as ClientResponseDto;
   }

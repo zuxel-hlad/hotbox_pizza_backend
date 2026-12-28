@@ -80,6 +80,7 @@ export class UserController {
   @ApiResponse({ status: HttpStatus.UNAUTHORIZED, description: 'Not authorized' })
   @ApiResponse({ status: HttpStatus.FORBIDDEN, description: 'Forbidden' })
   @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'User not found' })
+  @ApiResponse({ status: HttpStatus.CONFLICT, description: 'Bonuses differ from expectedBonuses' })
   @ApiResponse({ status: HttpStatus.UNPROCESSABLE_ENTITY, description: 'Email or username has been taken' })
   async updateClient(
     @Param('id', ParseIntPipe) clientId: number,
