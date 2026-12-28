@@ -166,18 +166,21 @@ describe('OrderService', () => {
       expect(pizzaRepository.findBy).not.toHaveBeenCalled();
     });
 
-    it('rejects changing pizzas of a paid order', async () => {
-      orderRepository.findOne.mockResolvedValue({ id: 1, price: 400, status: OrderStatus.PAID });
+    it.each([OrderStatus.PAID, OrderStatus.DONE, OrderStatus.CANCELED])(
+      'rejects changing pizzas of a %s order',
+      async (status) => {
+        orderRepository.findOne.mockResolvedValue({ id: 1, price: 400, status });
 
-      await expect(orderService.update(1, { pizzas: orderDto.pizzas })).rejects.toMatchObject({
-        message: 'Order already paid. Pizzas cannot be changed',
-        status: HttpStatus.BAD_REQUEST,
-      });
-      expect(orderRepository.save).not.toHaveBeenCalled();
-    });
+        await expect(orderService.update(1, { pizzas: orderDto.pizzas })).rejects.toMatchObject({
+          message: 'Order is not pending. Pizzas cannot be changed',
+          status: HttpStatus.BAD_REQUEST,
+        });
+        expect(orderRepository.save).not.toHaveBeenCalled();
+      },
+    );
 
     it('recalculates the price when pizzas change', async () => {
-      orderRepository.findOne.mockResolvedValue({ id: 1, price: 999 });
+      orderRepository.findOne.mockResolvedValue({ id: 1, price: 999, status: OrderStatus.PENDING });
 
       const order = await orderService.update(1, { pizzas: orderDto.pizzas });
 

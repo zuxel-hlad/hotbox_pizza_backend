@@ -86,7 +86,7 @@ export class OrderController {
   })
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
-    example: { statusCode: HttpStatus.BAD_REQUEST, message: 'Order already paid. Pizzas cannot be changed' },
+    example: { statusCode: HttpStatus.BAD_REQUEST, message: 'Order is not pending. Pizzas cannot be changed' },
   })
   @ApiResponse({
     status: HttpStatus.UNAUTHORIZED,

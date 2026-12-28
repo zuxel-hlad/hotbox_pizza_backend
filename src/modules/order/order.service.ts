@@ -71,8 +71,8 @@ export class OrderService {
   async update(orderId: number, updateOrderDto: UpdateOrderRequestDto): Promise<OrderResponse> {
     const order = await this.findById(orderId);
 
-    if (updateOrderDto.pizzas && order.status === OrderStatus.PAID) {
-      throw new HttpException('Order already paid. Pizzas cannot be changed', HttpStatus.BAD_REQUEST);
+    if (updateOrderDto.pizzas && order.status !== OrderStatus.PENDING) {
+      throw new HttpException('Order is not pending. Pizzas cannot be changed', HttpStatus.BAD_REQUEST);
     }
 
     if (updateOrderDto.pizzas) {
