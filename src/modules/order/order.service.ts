@@ -45,6 +45,10 @@ export class OrderService {
     const { userId: clientId, ...orderData } = newOrder;
     const targetUserId = adminId ? clientId : userId;
 
+    if (!adminId && orderData.status !== OrderStatus.PENDING) {
+      throw new HttpException('Only admin can set order status', HttpStatus.FORBIDDEN);
+    }
+
     const price = await this.getOrderPrice(orderData.pizzas);
     const user = await this.findUserById(targetUserId);
 
@@ -114,7 +118,7 @@ export class OrderService {
     return { id: order.id, pizzas, price: order.price };
   }
 
-  async payOrder(paymentDto: PaymentDto): Promise<void> {
+  async payOrder(paymentDto: PaymentDto, userId?: number, adminId?: number): Promise<void> {
     const { orderId, paymentType } = paymentDto;
 
     await this.orderRepository.manager.transaction(async (manager) => {
@@ -124,11 +128,19 @@ export class OrderService {
         throw new HttpException('Payment failed. Order not found', HttpStatus.BAD_REQUEST);
       }
 
+      const isForeignOrder = order.userId && order.userId !== userId;
+
+      if (isForeignOrder && !adminId) {
+        throw new HttpException('Payment failed. Order belongs to another user', HttpStatus.FORBIDDEN);
+      }
+
       if (order.status !== OrderStatus.PENDING) {
         throw new HttpException('Payment failed. Order is not pending', HttpStatus.BAD_REQUEST);
       }
 
-      Object.assign(order, { paymentType, status: OrderStatus.PAID });
+      const isPaidWithBonuses = paymentType === PaymentType.BONUS_PAYMENT;
+
+      Object.assign(order, { paymentType, status: isPaidWithBonuses ? OrderStatus.PAID : OrderStatus.PENDING });
 
       await this.saveWithBonuses(manager, order, this.getSpentBonuses(order), this.getEarnedBonuses(order));
     });
@@ -140,16 +152,10 @@ export class OrderService {
     return isPaidWithBonuses ? price : 0;
   }
 
-  private getEarnedBonuses({ status }: OrderEntity): number {
-    return PAID_ORDER_STATUSES.includes(status) ? ORDER_BONUSES : 0;
-  }
+  private getEarnedBonuses({ paymentType, status }: OrderEntity): number {
+    const isPaidOnline = paymentType === PaymentType.ONLINE_PAYMENT && PAID_ORDER_STATUSES.includes(status);
 
-  private ensureEnoughBonuses(user: UserEntity | null, bonusesToSpend: number): void {
-    const availableBonuses = user?.bonuses ?? 0;
-
-    if (availableBonuses < bonusesToSpend) {
-      throw new HttpException('Payment failed. Not enough bonuses', HttpStatus.BAD_REQUEST);
-    }
+    return isPaidOnline ? ORDER_BONUSES : 0;
   }
 
   private async saveWithBonuses(
@@ -164,10 +170,14 @@ export class OrderService {
 
     const user = await this.lockUser(manager, order.userId);
 
-    this.ensureEnoughBonuses(user, bonusesToSpend);
+    const newBalance = (user?.bonuses ?? 0) - bonusesToSpend + bonusesToEarn;
+
+    if (bonusesToSpend > 0 && newBalance < 0) {
+      throw new HttpException('Payment failed. Not enough bonuses', HttpStatus.BAD_REQUEST);
+    }
 
     if (user) {
-      user.bonuses = Math.max(user.bonuses - bonusesToSpend + bonusesToEarn, 0);
+      user.bonuses = newBalance;
       await manager.save(user);
     }
 
