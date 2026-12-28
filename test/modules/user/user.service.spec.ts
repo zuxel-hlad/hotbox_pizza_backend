@@ -5,6 +5,7 @@ import { UserEntity } from '@modules/user/user.entity';
 import { UserService } from '@modules/user/user.service';
 import { HttpException, HttpStatus } from '@nestjs/common';
 import { createRepositoryMock, RepositoryMock } from '@test/helpers/repository.mock';
+import { mockTransaction } from '@test/helpers/transaction-manager.mock';
 import { Repository } from 'typeorm';
 
 describe('UserService', () => {
@@ -22,6 +23,8 @@ describe('UserService', () => {
 
   beforeEach(() => {
     userRepository = createRepositoryMock();
+    const transactionManager = mockTransaction(userRepository, () => userRepository);
+    transactionManager.save.mockImplementation((entity: unknown) => userRepository.save(entity) as never);
     adminService.ensureEmailIsFree.mockReset();
     userService = new UserService(
       userRepository as unknown as Repository<UserEntity>,
@@ -58,6 +61,21 @@ describe('UserService', () => {
       expect(userRepository.save).toHaveBeenCalledWith(user);
     });
 
+    it('keeps bonuses that changed after the first read', async () => {
+      userRepository.findOne
+        .mockResolvedValueOnce(Object.assign(createUser(), { bonuses: 150 }))
+        .mockResolvedValueOnce(Object.assign(createUser(), { bonuses: 250 }));
+
+      await expect(userService.updateLoggedUser(1, { phone: '+380501234567' })).resolves.toMatchObject({
+        bonuses: 250,
+        phone: '+380501234567',
+      });
+      expect(userRepository.findOne).toHaveBeenLastCalledWith({
+        where: { id: 1 },
+        lock: { mode: 'pessimistic_write' },
+      });
+    });
+
     it('rejects a username taken by another user', async () => {
       userRepository.findOne.mockResolvedValueOnce(createUser()).mockResolvedValueOnce({ id: 2 });
 
@@ -71,13 +89,14 @@ describe('UserService', () => {
     });
 
     it('skips uniqueness checks for omitted email and username', async () => {
-      userRepository.findOne.mockResolvedValueOnce(createUser()).mockResolvedValueOnce({ id: 2 });
+      userRepository.findOne.mockResolvedValue(createUser());
 
       await expect(userService.updateLoggedUser(1, { phone: '+380501234567' })).resolves.toMatchObject({
         email: 'john@x.com',
         phone: '+380501234567',
       });
-      expect(userRepository.findOne).toHaveBeenCalledTimes(1);
+      expect(adminService.ensureEmailIsFree).not.toHaveBeenCalled();
+      expect(userRepository.findOne).not.toHaveBeenCalledWith({ where: { username: expect.anything() as string } });
     });
   });
 
